@@ -1,4 +1,5 @@
 {
+  "seedVersion": "2026-11-26-painel-e-ose-zerado",
   "periodo": {
     "ini": "2026-10-21",
     "fim": "2026-11-20"
@@ -900,12 +901,14 @@
       "obra": "Indaial - SC",
       "L": 415000,
       "O": 0,
-      "P": 415260.57,
+      "P": 415000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-04-17",
       "df": "2026-10-14",
-      "resp": "EDISON"
+      "resp": "EDISON",
+      "qo": 260.57,
+      "so": -260.57
     },
     {
       "id": "r11",
@@ -913,12 +916,14 @@
       "obra": "Indaial",
       "L": 1000000,
       "O": 0,
-      "P": 1000344.2,
+      "P": 1000000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-05-20",
       "df": "2026-11-16",
-      "resp": ""
+      "resp": "",
+      "qo": 344.2,
+      "so": -344.2
     },
     {
       "id": "r12",
@@ -952,14 +957,12 @@
       "obra": "Rio do Sul",
       "L": 500000,
       "O": 0,
-      "P": 510670.99,
+      "P": 500000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-06-03",
       "df": "2026-11-30",
-      "resp": "",
-      "qo": 0,
-      "so": 0
+      "resp": ""
     },
     {
       "id": "r15",
@@ -967,14 +970,12 @@
       "obra": "Rio do Sul",
       "L": 600000,
       "O": 0,
-      "P": 608662.62,
+      "P": 600000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-07-03",
       "df": "2026-12-30",
-      "resp": "",
-      "qo": 0,
-      "so": 0
+      "resp": ""
     },
     {
       "id": "r16",
@@ -982,7 +983,7 @@
       "obra": "Rio do Sul",
       "L": 1008321.63,
       "O": 0,
-      "P": 1008496.54,
+      "P": 1008321.63,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-09-01",
@@ -994,8 +995,8 @@
       "n": "4316/2026",
       "obra": "Rio do Sul",
       "L": 1130371.63,
-      "O": 320000,
-      "P": 818378.68,
+      "O": 491381.89,
+      "P": 1097449.2,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-09-24",
@@ -1008,14 +1009,12 @@
       "obra": "Vitor Meireles - SC",
       "L": 550000,
       "O": 0,
-      "P": 690541.41,
+      "P": 550000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-04-17",
       "df": "2026-10-14",
-      "resp": "DINOEL",
-      "qo": 0,
-      "so": 0
+      "resp": "DINOEL"
     },
     {
       "id": "r19",
@@ -1032,10 +1031,10 @@
     },
     {
       "id": "r20",
-      "n": "Aguardando",
+      "n": "4410/2026",
       "obra": "Ascurra - SC",
-      "L": 0,
-      "O": 119073.93,
+      "L": 604172.51,
+      "O": 178191.73,
       "P": 0,
       "nl": 0,
       "p": "Rio do Sul",
@@ -1062,12 +1061,14 @@
       "obra": "Lontras - SC",
       "L": 700000,
       "O": 0,
-      "P": 703848.81,
+      "P": 700000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-05-28",
       "df": "2026-11-24",
-      "resp": "DINOEL"
+      "resp": "DINOEL",
+      "qo": 3848.81,
+      "so": -3848.81
     },
     {
       "id": "r23",
@@ -1076,7 +1077,7 @@
       "L": 1044719.68,
       "O": 0,
       "P": 993898.58,
-      "nl": 2190.84,
+      "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-08-20",
       "df": "2027-02-16",
@@ -1097,11 +1098,11 @@
     },
     {
       "id": "r25",
-      "n": "Aguardando",
+      "n": "4392/2026",
       "obra": "Trombudo Central",
-      "L": 0,
-      "O": 334197.6,
-      "P": 0,
+      "L": 334197.6,
+      "O": 0,
+      "P": 334197.6,
       "nl": 0,
       "p": "Rio do Sul",
       "di": null,
@@ -1114,22 +1115,20 @@
       "obra": "José Boiteux - SC",
       "L": 525000,
       "O": 0,
-      "P": 704159.68,
+      "P": 525000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-06-29",
       "df": "2026-12-26",
-      "resp": "DINOEL",
-      "qo": 0,
-      "so": 0
+      "resp": "DINOEL"
     },
     {
       "id": "r27",
       "n": "4282/2026",
       "obra": "José Boiteux",
       "L": 469393.69,
-      "O": 161573.19,
-      "P": 480260.77,
+      "O": 0,
+      "P": 469393.69,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-09-08",
@@ -1154,8 +1153,8 @@
       "n": "4181/2026",
       "obra": "Rodeio - SC",
       "L": 450000,
-      "O": 22146.28,
-      "P": 371916.43,
+      "O": 84484.47,
+      "P": 450000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-06-29",
@@ -1181,23 +1180,21 @@
       "obra": "Petrolândia - SC",
       "L": 200000,
       "O": 0,
-      "P": 209943.97,
+      "P": 200000,
       "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-05-20",
       "df": "2026-11-16",
-      "resp": "FÁBIO",
-      "qo": 0,
-      "so": 0
+      "resp": "FÁBIO"
     },
     {
       "id": "r33",
       "n": "Aguardando",
       "obra": "Santa Terezinha",
       "L": 0,
-      "O": 299839.62,
+      "O": 122612.06,
       "P": 0,
-      "nl": 182365.24,
+      "nl": 0,
       "p": "Rio do Sul",
       "di": null,
       "df": null,
@@ -1205,11 +1202,11 @@
     },
     {
       "id": "r34",
-      "n": "Aguardando",
+      "n": "4395/2026",
       "obra": "Benedito Novo",
-      "L": 0,
-      "O": 399526.9,
-      "P": 0,
+      "L": 594995.2,
+      "O": 0,
+      "P": 454364.66,
       "nl": 0,
       "p": "Rio do Sul",
       "di": null,
@@ -1218,11 +1215,11 @@
     },
     {
       "id": "r35",
-      "n": "Aguardando",
+      "n": "4393/2026",
       "obra": "Presidente Nereu",
-      "L": 0,
-      "O": 401640.05,
-      "P": 0,
+      "L": 401640.05,
+      "O": 0,
+      "P": 401272.09,
       "nl": 0,
       "p": "Rio do Sul",
       "di": null,
@@ -1240,9 +1237,7 @@
       "p": "Rio do Sul",
       "di": "2026-09-28",
       "df": "2027-03-27",
-      "resp": "DINOEL",
-      "qo": 0,
-      "so": 0
+      "resp": "DINOEL"
     },
     {
       "id": "n4341",
@@ -1251,30 +1246,43 @@
       "L": 598391.27,
       "O": 0,
       "P": 352171.41,
-      "nl": 7783.45,
+      "nl": 0,
       "p": "Rio do Sul",
       "di": "2026-10-06",
       "df": "2027-04-04",
       "resp": ""
     },
     {
+      "id": "n4383",
+      "n": "4383/2026",
+      "obra": "Santa Terezinha",
+      "L": 396916.18,
+      "O": 0,
+      "P": 396916.18,
+      "nl": 0,
+      "p": "Rio do Sul",
+      "di": null,
+      "df": null,
+      "resp": "DINOEL"
+    },
+    {
       "id": "aimbuia",
       "n": "Aguardando",
       "obra": "Imbuia",
       "L": 0,
-      "P": 0,
       "O": 86174.5,
+      "P": 0,
       "nl": 0,
       "p": "Rio do Sul",
       "resp": "DINOEL"
     },
     {
       "id": "apousoredondo",
-      "n": "Aguardando",
+      "n": "4394/2026",
       "obra": "Pouso Redondo",
-      "L": 0,
-      "P": 0,
-      "O": 108762.14,
+      "L": 108762.14,
+      "O": 0,
+      "P": 108762.14,
       "nl": 0,
       "p": "Rio do Sul",
       "resp": "DINOEL"
@@ -1284,29 +1292,31 @@
       "n": "Aguardando",
       "obra": "Indaial",
       "L": 0,
+      "O": 722778.08,
       "P": 0,
-      "O": 48637.95,
-      "nl": 2677.45,
+      "nl": 0,
       "p": "Rio do Sul",
       "resp": "DINOEL"
     },
     {
       "id": "aapiuna",
-      "n": "Aguardando",
+      "n": "4384/2026",
       "obra": "Apiúna",
-      "L": 0,
-      "P": 0,
-      "O": 120069.66,
+      "L": 116851.34,
+      "O": 0,
+      "P": 116851.34,
       "nl": 0,
       "p": "Rio do Sul",
-      "resp": "DINOEL"
+      "resp": "DINOEL",
+      "qo": 7555.73,
+      "so": -7555.73
     },
     {
       "id": "acuritibanos",
       "n": "Aguardando",
       "obra": "Curitibanos",
       "L": 0,
-      "O": 0,
+      "O": 505335.7,
       "P": 0,
       "nl": 0,
       "p": "Rio do Sul",
@@ -1317,19 +1327,19 @@
       "n": "Aguardando",
       "obra": "Vidal Ramos",
       "L": 0,
-      "O": 0,
+      "O": 308623.8,
       "P": 0,
-      "nl": 308623.8,
+      "nl": 0,
       "p": "Rio do Sul",
       "resp": "DINOEL"
     },
     {
       "id": "ajoseboiteux",
-      "n": "Aguardando",
+      "n": "4382/2026",
       "obra": "José Boiteux",
-      "L": 0,
+      "L": 199890.79,
       "O": 0,
-      "P": 0,
+      "P": 172434.89,
       "nl": 0,
       "p": "Rio do Sul",
       "resp": "DINOEL"
@@ -1340,45 +1350,25 @@
       "id": "rio_do_sul",
       "nome": "Rio do Sul",
       "contrato": "r17",
-      "oses": [
-        "OSE 01 63mm Pedro Américo MND",
-        "OSE 02 63mm Rua Henrique D.",
-        "OSE 03 63mm Soldatelli MND",
-        "OSE 04 63mm Rua Henrique D.",
-        "OSE 05 63mm Lauro Muller",
-        "OSE 06 63mm R. Terezinha M.",
-        "OSE 07 63mm R. Ercílio M.",
-        "OSE 08 63mm R. jose Cimardi",
-        "OSE 09 63mm R. Durval V.",
-        "Reposição de Pav. - Demétrio F.",
-        "Reposição de Pav. - Lauro F."
-      ]
+      "oses": []
     },
     {
       "id": "apiuna",
       "nome": "Apiúna",
       "contrato": "",
-      "oses": [
-        "OSE 01 XXXXXXXXX MND"
-      ]
+      "oses": []
     },
     {
       "id": "ibirama",
       "nome": "Ibirama",
       "contrato": "n4341",
-      "oses": [
-        "OSE 01 ADUTORA ESC 250mm",
-        "OSE 02 63mm - SC-340 - MND",
-        "OSE 03 63mm - Anita G. - MND"
-      ]
+      "oses": []
     },
     {
       "id": "presidente_nereu",
       "nome": "Presidente Nereu",
       "contrato": "r35",
-      "oses": [
-        "OSE 01 63mm - 110mm | Rodovia"
-      ]
+      "oses": []
     }
   ],
   "equipes": [],

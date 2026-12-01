@@ -202,9 +202,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Check if user has saved data in Firebase central or localStorage
       let initialCfg = cfgRes;
       let initialLn: Record<string, FrenteLancamentos> = {};
+      let centralData: any = null;
+      let loadedFluxd: any = null;
 
       try {
-        const centralData = await loadCentralProduction();
+        centralData = await loadCentralProduction();
         if (centralData) {
           if (centralData.cfg) {
             initialCfg = centralData.cfg;
@@ -226,6 +228,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           if (centralData.fluxd) {
+            loadedFluxd = centralData.fluxd;
             setFluxd(centralData.fluxd);
             try {
               localStorage.setItem(STORAGE_KEY_FLUXD, JSON.stringify(centralData.fluxd));
@@ -243,11 +246,56 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (savedCfg) initialCfg = JSON.parse(savedCfg);
         }
         const savedFluxD = localStorage.getItem(STORAGE_KEY_FLUXD);
-        if (savedFluxD && !centralData?.fluxd) {
-          setFluxd(JSON.parse(savedFluxD));
+        if (savedFluxD && !loadedFluxd) {
+          loadedFluxd = JSON.parse(savedFluxD);
+          setFluxd(loadedFluxd);
         }
       } catch (err) {
         console.warn('Erro ao carregar dados salvos:', err);
+      }
+
+      // One-time seed migration when config.json carries a newer seedVersion
+      const targetSeedVersion = cfgRes?.seedVersion;
+      if (targetSeedVersion && initialCfg?.seedVersion !== targetSeedVersion) {
+        const existingFrentes = Array.isArray(initialCfg?.frentes) ? initialCfg.frentes : [];
+        const existingIds = new Set(existingFrentes.map((f: any) => f.id));
+        const mergedFrentes = [
+          ...existingFrentes.map((f: any) => ({ ...f, oses: [] })),
+          ...(cfgRes.frentes || [])
+            .filter((f: any) => !existingIds.has(f.id))
+            .map((f: any) => ({ ...f, oses: [] })),
+        ];
+
+        initialCfg = {
+          ...cfgRes,
+          ...initialCfg,
+          contratos: cfgRes.contratos,
+          rem: [],
+          frentes: mergedFrentes,
+          seedVersion: targetSeedVersion,
+        };
+
+        const allFrenteKeys = new Set<string>([
+          ...Object.keys(initialLn || {}),
+          ...mergedFrentes.map((f: any) => f.id),
+        ]);
+        const zeroedLn: Record<string, FrenteLancamentos> = {};
+        allFrenteKeys.forEach((fid) => {
+          zeroedLn[fid] = { itens: [], oses: [], fech: [] };
+        });
+        initialLn = zeroedLn;
+
+        try {
+          localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(initialCfg));
+          localStorage.setItem(STORAGE_KEY_LN, JSON.stringify(initialLn));
+        } catch {}
+
+        if (centralData) {
+          saveCentralProduction(
+            { cfg: initialCfg, ln: initialLn, fluxd: loadedFluxd },
+            'sistema@gkfengenharia.com.br'
+          ).catch((e) => console.warn('Erro ao migrar banco central:', e));
+        }
       }
 
       // Fetch any missing frentes lancamentos from server

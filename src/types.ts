@@ -65,6 +65,7 @@ export interface Config {
   frentes: Frente[];
   equipes: Equipe[];
   rem?: Remanejamento[];
+  seedVersion?: string;
 }
 
 export interface AvulsoItem {

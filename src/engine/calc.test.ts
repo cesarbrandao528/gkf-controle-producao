@@ -308,4 +308,56 @@ test('Calc: MND Travessia maps missing pipe diameters to next larger diameter (e
   assert.equal(byCode(resMix, 'MND315')?.q, 70);
 });
 
+test('Seed data: config.json matches November 2026 panel totals with zeroed nl and zeroed OSE launches', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dadosDir = path.resolve(process.cwd(), 'public/dados');
+  const cfg = JSON.parse(fs.readFileSync(path.join(dadosDir, 'config.json'), 'utf8'));
 
+  assert.equal(cfg.seedVersion, '2026-11-26-painel-e-ose-zerado');
+  assert.equal(cfg.contratos.length, 37);
+  assert.deepEqual(cfg.rem, []);
+  cfg.frentes.forEach((f: any) => {
+    assert.deepEqual(f.oses || [], []);
+  });
+
+  const lancFiles = fs.readdirSync(dadosDir).filter((f: string) => /^lanc_.*\.json$/.test(f));
+  assert.ok(lancFiles.length >= 4);
+  const ln: Record<string, any> = {};
+  for (const lf of lancFiles) {
+    const data = JSON.parse(fs.readFileSync(path.join(dadosDir, lf), 'utf8'));
+    assert.deepEqual(data.itens || [], []);
+    assert.deepEqual(data.oses || [], []);
+    assert.deepEqual(data.fech || [], []);
+    const fid = lf.replace(/^lanc_/, '').replace(/\.json$/, '');
+    ln[fid] = data;
+  }
+
+  const prm = Object.fromEntries((cfg.precos || []).map((p: any) => [p.c, p]));
+  const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+  let sumL = 0, sumM = 0, sumN = 0, sumO = 0, sumP = 0, sumQ = 0, sumR = 0, sumS = 0, sumT = 0;
+  for (const c of cfg.contratos) {
+    assert.equal(c.nl, 0);
+    const res = calc(c, cfg, ln, prm, {});
+    sumL += c.L || 0;
+    sumM += res.M;
+    sumN += res.N;
+    sumO += res.O;
+    sumP += res.P;
+    sumQ += res.Q;
+    sumR += res.R;
+    sumS += res.S;
+    sumT += res.T;
+  }
+
+  assert.equal(r2(sumL), 15652697.01);
+  assert.equal(r2(sumN), 0);
+  assert.equal(r2(sumO), 2499582.23);
+  assert.equal(r2(sumP), 14242846.12);
+  assert.equal(r2(sumQ), 12009.31);
+  assert.equal(r2(sumS), -2300477.38);
+  assert.equal(r2(sumT), 1409850.89);
+  assert.equal(r2(sumM), 211114.16);
+  assert.equal(r2(sumR), 1198736.73);
+});
