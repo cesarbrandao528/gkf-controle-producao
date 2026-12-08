@@ -42,17 +42,57 @@ export const FluxoObrasTab: React.FC = () => {
   const { totalPrevistoFaturamento, previstoFaturamentoPorObra } = useMemo(() => {
     let total = 0;
     const porObra: Record<string, number> = {};
+    const addCityKeys = (rawName: string | undefined, val: number) => {
+      if (!rawName || !val) return;
+      const norm = rawName
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/^frente\s+(de\s+)?/i, '')
+        .trim();
+      if (!norm) return;
+      const cleanCity = norm.split(' - ')[0].trim();
+      const keys = new Set<string>([norm, cleanCity]);
+      if (cleanCity === 'sao cristovao') {
+        keys.add('sao cristovao do sul');
+      }
+      keys.forEach((k) => {
+        porObra[k] = (porObra[k] || 0) + val;
+      });
+    };
+
     if (cfg?.contratos) {
       cfg.contratos.forEach((c: any) => {
         const r = calc(c, cfg, ln, prm, tpl);
-        total += r.M || 0;
-        if (c.id) porObra[c.id] = (porObra[c.id] || 0) + (r.M || 0);
-        if (c.o) {
-          const norm = c.o.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-          porObra[norm] = (porObra[norm] || 0) + (r.M || 0);
-          const cleanCity = norm.split(' - ')[0].trim();
-          porObra[cleanCity] = (porObra[cleanCity] || 0) + (r.M || 0);
-        }
+        const val = r.M || 0;
+        total += val;
+        if (c.id) porObra[c.id] = (porObra[c.id] || 0) + val;
+        addCityKeys(c.obra || c.o, val);
+        // Also map linked frentes' names if different from c.obra
+        (cfg.frentes || [])
+          .filter((f: any) => f.contrato === c.id)
+          .forEach((f: any) => {
+            if (f.nome && f.nome !== (c.obra || c.o)) {
+              // Avoid double counting if city resolves to same key; only add distinct alias keys
+              const fCity = f.nome
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/^frente\s+(de\s+)?/i, '')
+                .split(' - ')[0]
+                .trim();
+              const cCity = (c.obra || c.o || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/^frente\s+(de\s+)?/i, '')
+                .split(' - ')[0]
+                .trim();
+              if (fCity && fCity !== cCity) {
+                addCityKeys(f.nome, val);
+              }
+            }
+          });
       });
     }
     return { totalPrevistoFaturamento: total, previstoFaturamentoPorObra: porObra };

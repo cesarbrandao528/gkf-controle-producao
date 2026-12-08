@@ -162,20 +162,48 @@ export const CadastroTab: React.FC = () => {
     if (frenteVal === '__nova') {
       const nome = prompt('Nome da frente (município):')?.trim();
       if (!nome) return;
-      const f = garantirFrente(nome);
-      updateConfig((prev: Config) => ({
-        ...prev,
-        frentes: prev.frentes.map((x: Frente) => (x.id === f.id ? { ...x, contrato: cId } : x)),
-        contratos: prev.contratos.map((c: Contrato) => (c.id === cId ? { ...c, obra: f.nome } : c)),
-      }));
+      const targetId = slug(nome);
+      const existing = cfg.frentes.find(
+        (x: any) => x.id === targetId || slug(x.nome || '') === targetId
+      );
+      if (existing) {
+        updateConfig((prev: Config) => ({
+          ...prev,
+          frentes: prev.frentes.map((x: Frente) =>
+            x.id === existing.id ? { ...x, contrato: cId } : x
+          ),
+          contratos: prev.contratos.map((c: Contrato) =>
+            c.id === cId && !c.obra ? { ...c, obra: existing.nome } : c
+          ),
+        }));
+      } else {
+        const novaF: Frente = {
+          id: targetId,
+          nome,
+          contrato: cId,
+          oses: [],
+        };
+        updateConfig((prev: Config) => ({
+          ...prev,
+          frentes: [...prev.frentes, novaF],
+          contratos: prev.contratos.map((c: Contrato) =>
+            c.id === cId && !c.obra ? { ...c, obra: nome } : c
+          ),
+        }));
+        updateFrenteLancamento(targetId, (prev: any) => prev || { itens: [] });
+      }
+      toast(`Frente "${nome}" vinculada ao contrato ✓`);
     } else {
       const f = cfg.frentes.find((x: any) => x.id === frenteVal);
       if (f) {
         updateConfig((prev: Config) => ({
           ...prev,
           frentes: prev.frentes.map((x: Frente) => (x.id === f.id ? { ...x, contrato: cId } : x)),
-          contratos: prev.contratos.map((c: Contrato) => (c.id === cId ? { ...c, obra: f.nome } : c)),
+          contratos: prev.contratos.map((c: Contrato) =>
+            c.id === cId && !c.obra ? { ...c, obra: f.nome } : c
+          ),
         }));
+        toast(`Frente "${f.nome}" vinculada ao contrato ✓`);
       }
     }
   };

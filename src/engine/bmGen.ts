@@ -196,10 +196,16 @@ async function montarOSE(
   os.rows.forEach((r: any, i: number) => {
     const row = tp.r0 + i;
     if (row > tp.r1) return;
+    const hasEscInputs =
+      tp.sheetNum === 10 &&
+      [r.v.B, r.v.D, r.v.F].some((val) => val !== undefined && val !== null && String(val).trim() !== '');
     tp.entradas.forEach((e: any) => {
       const v = r.v[e.k];
       if (e.t === 'd') {
         if (r.d) x = setCell(x, e.k + row, serial(r.d));
+        return;
+      }
+      if (e.k === 'G' && hasEscInputs) {
         return;
       }
       if (v === '' || v == null) {

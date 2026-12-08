@@ -9,7 +9,7 @@ import {
   Fechamento,
 } from '../types';
 import { gerarBM, BMDataPayload } from '../engine/bmGen';
-import { somaCols, valorQ, BASEBM, pf, slug } from '../engine/calc';
+import { somaCols, valorQ, BASEBM, pf, slug, fechCt, fechTot, remDe, remP, norm } from '../engine/calc';
 
 import {
   auth,
@@ -356,6 +356,119 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
         loadedLns[f.id] = fL;
+      }
+
+      // Non-destructive healing: ensure frentes with launches are linked to unique matching contracts
+      // and newly launched frentes without closed BMs include their launch dates in the active period.
+      const normCityKey = (s?: string | null) =>
+        String(s || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/^frente\s+(de\s+)?/i, '')
+          .split(' - ')[0]
+          .trim();
+
+      let cfgHealed = false;
+      const validContratoIds = new Set((initialCfg.contratos || []).map((c: any) => c.id));
+      const basePer = initialCfg.periodo || { ini: '2026-11-21', fim: '2026-12-20' };
+
+      const healedFrentes = (initialCfg.frentes || []).map((f: any) => {
+        const fL = loadedLns[f.id] || { itens: [], oses: [], fech: [] };
+        const rowDates = (fL.oses || [])
+          .flatMap((o: any) => o.rows || [])
+          .map((r: any) => r.d)
+          .filter((d: any) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d));
+        const itemDates = (fL.itens || [])
+          .map((it: any) => it.d)
+          .filter((d: any) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d));
+        const hasLaunches =
+          (fL.oses || []).some((o: any) => (o.rows || []).length > 0 || Object.keys(o.aj || {}).length > 0) ||
+          (fL.itens || []).length > 0;
+
+        let nextF = { ...f };
+
+        if (hasLaunches && (!nextF.contrato || !validContratoIds.has(nextF.contrato))) {
+          const fCity = normCityKey(nextF.nome || nextF.id);
+          const matches = (initialCfg.contratos || []).filter(
+            (c: any) => normCityKey(c.obra) === fCity
+          );
+          if (matches.length === 1) {
+            nextF.contrato = matches[0].id;
+            cfgHealed = true;
+          }
+        }
+
+        const allDates = [...rowDates, ...itemDates].sort();
+        if (!nextF.periodo && (fL.fech || []).length === 0 && allDates.length > 0) {
+          const minD = allDates[0];
+          const maxD = allDates[allDates.length - 1];
+          if (minD < basePer.ini || maxD > basePer.fim) {
+            nextF.periodo = {
+              ini: minD < basePer.ini ? minD : basePer.ini,
+              fim: maxD > basePer.fim ? maxD : basePer.fim,
+            };
+            cfgHealed = true;
+          }
+        }
+
+        return nextF;
+      });
+
+      if (cfgHealed) {
+        initialCfg = { ...initialCfg, frentes: healedFrentes };
+        try {
+          localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(initialCfg));
+        } catch {}
+      }
+
+      // One-time non-destructive adjustment for Rodeio (4181 -> 450.000) and Rio do Sul (4316 -> 1.097.449,20)
+      // adjusting base c.P so total Acumulado Med. (P) hits the exact target while preserving closed BMs (fech).
+      const PATCH_RODEIO_RIOSUL = 'fix_p_rodeio_riosul_v1';
+      const appliedPatches: string[] = Array.isArray(initialCfg?.appliedPatches)
+        ? initialCfg.appliedPatches
+        : [];
+      if (!appliedPatches.includes(PATCH_RODEIO_RIOSUL)) {
+        const prmMap = Object.fromEntries((initialCfg.precos || []).map((p: any) => [p.c, p]));
+        let patchedP = false;
+        const nextContratos = (initialCfg.contratos || []).map((c: any) => {
+          const numStr = String(c.n || '').trim();
+          const obraNorm = norm(c.obra);
+          const isRodeio4181 =
+            c.id === 'r30' || (numStr === '4181/2026' && obraNorm.includes('rodeio'));
+          const isRioDoSul4316 =
+            c.id === 'r17' || (numStr === '4316/2026' && obraNorm.includes('rio do sul'));
+
+          if (!isRodeio4181 && !isRioDoSul4316) return c;
+
+          const targetP = isRodeio4181 ? 450000 : 1097449.2;
+          const fechMedSum = fechCt(c, initialCfg, loadedLns)
+            .filter((x) => x.st === 'med')
+            .reduce((t, x) => t + fechTot(x, initialCfg, prmMap), 0);
+          const remNet = remP(c, initialCfg) - remDe(c, initialCfg);
+          const nextBaseP = Math.round((targetP - fechMedSum - remNet + Number.EPSILON) * 100) / 100;
+          if (Math.abs((c.P || 0) - nextBaseP) > 1e-6) {
+            patchedP = true;
+          }
+          return { ...c, P: nextBaseP };
+        });
+
+        initialCfg = {
+          ...initialCfg,
+          contratos: nextContratos,
+          appliedPatches: [...appliedPatches, PATCH_RODEIO_RIOSUL],
+        };
+
+        try {
+          localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(initialCfg));
+        } catch {}
+
+        if (centralData && patchedP) {
+          saveCentralProduction(
+            { cfg: initialCfg, ln: loadedLns, fluxd: loadedFluxd },
+            'sistema@gkfengenharia.com.br'
+          ).catch((e) => console.warn('Erro ao salvar ajuste de Acumulado Med.:', e));
+        }
       }
 
       setCfg(initialCfg);

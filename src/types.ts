@@ -66,6 +66,7 @@ export interface Config {
   equipes: Equipe[];
   rem?: Remanejamento[];
   seedVersion?: string;
+  appliedPatches?: string[];
 }
 
 export interface AvulsoItem {

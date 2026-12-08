@@ -93,6 +93,14 @@ export const addM = (d: string, n: number): string => {
   return x.toISOString().slice(0, 10);
 };
 
+export const calcEscProfMedia = (v?: Record<string, any> | null): number | null => {
+  if (!v) return null;
+  const hasVal = (x: any) => x !== undefined && x !== null && String(x).trim() !== '';
+  if (!hasVal(v.B) && !hasVal(v.D) && !hasVal(v.F)) return null;
+  const raw = pf(v.B) / 1000 + pf(v.D) + pf(v.F);
+  return Math.round((raw + Number.EPSILON) * 1000) / 1000;
+};
+
 export function calcOSE(
   o: OSE,
   frenteId: string,
@@ -122,11 +130,12 @@ export function calcOSE(
     const inp: Record<string, any> = {};
     act.slice(pg, pg + cap).forEach((r, i) => {
       const row = tp.r0 + i;
+      const hasAutoEscG = o.tipo === 'ESC' && calcEscProfMedia(r.v) !== null;
       tp.entradas.forEach((e) => {
         const v = r.v[e.k];
         if (v === '' || v == null || e.t === 'd') return;
-        // Do not override formula G = F + E + D if G is empty, 0 or negative
-        if (e.k === 'G' && pf(v) <= 0) return;
+        // For ESC, always compute Prof. Média = DN/1000 + Berço + Profundidade Pontual when inputs exist
+        if (e.k === 'G' && (hasAutoEscG || pf(v) <= 0)) return;
         inp[e.k + row] = e.t === 'n' ? pf(v) : v;
       });
     });
@@ -376,7 +385,8 @@ export function calc(
     const v = Math.round((n + Number.EPSILON) * 100) / 100;
     return Object.is(v, -0) || Math.abs(v) < 1e-9 ? 0 : v;
   };
-  const T = r2(L - P > 0 ? L - P : 0);
+  const isFinalizado = Boolean(c.bx);
+  const T = isFinalizado ? 0 : r2(L - P > 0 ? L - P : 0);
   const M = r2(T > 0 ? (T - N - O < 0 ? T : N + O) : 0);
   const baseQ =
     'qo' in c && c.qo !== undefined
@@ -385,7 +395,7 @@ export function calc(
       ? 0
       : P - L;
   const Q = r2(baseQ);
-  const R = r2(T > 0 ? Math.max(L - N - P - O, 0) : 0);
+  const R = isFinalizado ? 0 : r2(T > 0 ? Math.max(L - N - P - O, 0) : 0);
   const baseS =
     'so' in c && c.so !== undefined
       ? c.so < 0

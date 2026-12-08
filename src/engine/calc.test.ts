@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Motor } from './motor';
-import { calc, calcOSE, fmt, pn, dbr, ordC, stC, filtC, dashRows, buildDash } from './calc';
+import { calc, calcOSE, calcEscProfMedia, fmt, pn, dbr, ordC, stC, filtC, dashRows, buildDash } from './calc';
 import { Config, Contrato, PrecoItem } from '../types';
 
 test('Motor: parses and executes arithmetic and cell references', () => {
@@ -361,3 +361,114 @@ test('Seed data: config.json matches November 2026 panel totals with zeroed nl a
   assert.equal(r2(sumM), 211114.16);
   assert.equal(r2(sumR), 1198736.73);
 });
+
+test('Calc: finalized contract (bx) zeroes Saldo c/ Exec. (R), Saldo Contratos (T) and M', () => {
+  const cfg: Config = {
+    periodo: { ini: '2026-11-21', fim: '2026-12-20' },
+    k: 0.0155,
+    precos: [],
+    contratos: [
+      {
+        id: 'c_fin',
+        n: '4181/2026',
+        obra: 'Rodeio - SC',
+        L: 500000,
+        O: 25000,
+        P: 300000,
+        nl: 10000,
+        p: 'Rio do Sul',
+        bx: '2026-12-08',
+      },
+    ],
+    frentes: [],
+    equipes: [],
+    rem: [],
+  };
+
+  const res = calc(cfg.contratos[0], cfg, {}, {}, {});
+  assert.equal(res.R, 0);
+  assert.equal(res.T, 0);
+  assert.equal(res.M, 0);
+  assert.equal(res.P, 300000);
+});
+
+test('Calc: ESC computes Prof. Media automatically as DN/1000 + Berço + Profundidade Pontual', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const tplPath = path.resolve(process.cwd(), 'public/dados/templates.json');
+  const tpl = JSON.parse(fs.readFileSync(tplPath, 'utf8'));
+
+  assert.equal(calcEscProfMedia({ B: '150', D: '0.1', F: '1.5' }), 1.75);
+  assert.equal(calcEscProfMedia({ B: '200', D: '0,15', F: '1,25' }), 1.6);
+  assert.equal(calcEscProfMedia({}), null);
+
+  const cfg: any = {
+    periodo: { ini: '2026-11-21', fim: '2026-12-20' },
+    k: 0.0155,
+    precos: [],
+    contratos: [],
+    frentes: [],
+    equipes: [],
+    rem: [],
+  };
+
+  // Even if G has a stale value (e.g. 0.5), ESC ignores it and uses DN/1000 + Berço + Prof. Pontual = 1.75
+  const oseAutoG: any = {
+    id: 'ose_esc_auto',
+    tipo: 'ESC',
+    nome: 'Vala Auto G',
+    rows: [
+      { d: '2026-11-25', v: { A: 'PV-1', B: '150', C: '10', D: '0.1', F: '1.5', G: '0.5', H: '0.6' } },
+    ],
+  };
+  const res = calcOSE(oseAutoG, 'f1', cfg, {}, tpl);
+  const esc125a200 = res.itens.find((x: any) => x.c === '40302'); // Escavação 1.25 <= G < 2.00 (1.75 * 0.6 * 10 = 10.5)
+  assert.ok(esc125a200 && esc125a200.q > 0);
+});
+
+test('Calc: closed pending BM (fech pend) sums into r.O and matches r.S balance', () => {
+  const cfg: Config = {
+    periodo: { ini: '2026-10-21', fim: '2026-11-20' },
+    k: 0,
+    precos: [{ c: '20201', d: 'Serv', u: 'm', p: 100, q: 1 }],
+    contratos: [
+      {
+        id: 'acuritibanos',
+        n: 'Aguardando',
+        obra: 'Curitibanos',
+        L: 0,
+        O: 505335.7,
+        P: 0,
+        nl: 0,
+        p: 'Rio do Sul',
+      },
+    ],
+    frentes: [{ id: 'curitibanos', nome: 'Curitibanos', contrato: 'acuritibanos' }],
+    equipes: [],
+    rem: [],
+  };
+  const ln: any = {
+    curitibanos: {
+      itens: [],
+      oses: [],
+      fech: [
+        {
+          n: 1,
+          ini: '2026-10-21',
+          fim: '2026-11-23',
+          mun: 'Curitibanos',
+          ct: 'Aguardando',
+          cols: [{ nome: 'OSE 1', q: { '20201': 1192.165 } }],
+          em: '2026-11-24T00:00:00Z',
+          st: 'pend',
+        },
+      ],
+    },
+  };
+  const prm = { '20201': cfg.precos[0] };
+  const res = calc(cfg.contratos[0], cfg, ln, prm, {});
+  assert.equal(res.O, 624552.2);
+  assert.equal(res.S, -624552.2);
+});
+
+

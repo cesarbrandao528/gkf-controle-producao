@@ -22,6 +22,7 @@
   --bgA: #0b2a55;
   --bgB: #071530;
   --bgC: #030813;
+  --card: #0b1630;
   --card1: rgba(255, 255, 255, 0.07);
   --card2: rgba(255, 255, 255, 0.025);
   --tipbg: rgba(8, 16, 36, 0.95);
@@ -54,6 +55,7 @@
   --bgA: #dfeaf5;
   --bgB: #f0f5fa;
   --bgC: #f8fafc;
+  --card: #ffffff;
   --card1: rgba(255, 255, 255, 0.95);
   --card2: rgba(255, 255, 255, 0.75);
   --tipbg: rgba(255, 255, 255, 0.97);
@@ -123,6 +125,77 @@ select option {
   background-color: #f1f5f9 !important;
   color: #334155 !important;
   border-color: #cbd5e1 !important;
+}
+
+/* Light-theme surfaces and legible colors for modals, alerts, badges, and metric cards */
+:root[data-theme="light"] .bg-black\/60,
+:root[data-theme="light"] .bg-black\/75,
+:root[data-theme="light"] .bg-black\/80 {
+  background-color: rgba(15, 23, 42, 0.45) !important;
+}
+
+:root[data-theme="light"] .bg-black\/20,
+:root[data-theme="light"] .bg-black\/25,
+:root[data-theme="light"] .bg-black\/30 {
+  background-color: #f1f5f9 !important;
+  border-color: rgba(0, 54, 95, 0.2) !important;
+}
+
+:root[data-theme="light"] .bg-blue-950\/20,
+:root[data-theme="light"] .bg-blue-950\/25,
+:root[data-theme="light"] .bg-blue-950\/40 {
+  background-color: #eff6ff !important;
+  border-color: #93c5fd !important;
+}
+
+:root[data-theme="light"] .bg-amber-950\/10 {
+  background-color: #fffbeb !important;
+}
+
+:root[data-theme="light"] .bg-amber-950\/20,
+:root[data-theme="light"] .bg-amber-950\/35,
+:root[data-theme="light"] .bg-amber-950\/60 {
+  background-color: #fffbeb !important;
+  border-color: #fcd34d !important;
+  color: #78350f !important;
+}
+
+:root[data-theme="light"] .bg-purple-950\/20 {
+  background-color: #faf5ff !important;
+  border-color: #d8b4fe !important;
+}
+
+:root[data-theme="light"] .bg-red-950\/60 {
+  background-color: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
+}
+
+:root[data-theme="light"] .text-blue-200,
+:root[data-theme="light"] .text-blue-300\/70,
+:root[data-theme="light"] .text-blue-300\/80 {
+  color: #1e40af !important;
+}
+
+:root[data-theme="light"] .text-amber-100,
+:root[data-theme="light"] .text-amber-200,
+:root[data-theme="light"] .text-amber-200\/80,
+:root[data-theme="light"] .text-amber-300\/70,
+:root[data-theme="light"] .text-amber-300\/80 {
+  color: #92400e !important;
+}
+
+:root[data-theme="light"] .text-purple-300,
+:root[data-theme="light"] .text-purple-400,
+:root[data-theme="light"] .text-purple-300\/70,
+:root[data-theme="light"] .text-purple-300\/80 {
+  color: #7e22ce !important;
+}
+
+:root[data-theme="light"] .text-rose-300,
+:root[data-theme="light"] .text-red-300,
+:root[data-theme="light"] .text-red-400 {
+  color: #b91c1c !important;
 }
 
 

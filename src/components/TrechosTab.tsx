@@ -14,6 +14,8 @@ import {
   uid,
   slug,
   valorQ,
+  ordC,
+  calcEscProfMedia,
 } from '../engine/calc';
 import {
   Plus,
@@ -326,7 +328,12 @@ export const TrechosTab: React.FC = () => {
               if (fieldKey === 'd') {
                 return { ...r, d: value };
               }
-              return { ...r, v: { ...r.v, [fieldKey]: value } };
+              const nextV = { ...r.v, [fieldKey]: value };
+              if (x.tipo === 'ESC' && (fieldKey === 'B' || fieldKey === 'D' || fieldKey === 'F')) {
+                const autoG = calcEscProfMedia(nextV);
+                nextV.G = autoG !== null ? String(autoG).replace('.', ',') : '';
+              }
+              return { ...r, v: nextV };
             }
             return r;
           });
@@ -447,8 +454,10 @@ export const TrechosTab: React.FC = () => {
           const estaca = String(r.v['A'] || '—');
           const dn = r.v['B'] ? `${r.v['B']} mm` : '—';
           let profundidade: any = '—';
-          if (ose.tipo === 'ESC') profundidade = r.v['F'] ? pf(r.v['F']) : '—';
-          else if (ose.tipo === 'MND') profundidade = r.v['D'] ? pf(r.v['D']) : '—';
+          if (ose.tipo === 'ESC') {
+            const autoProf = calcEscProfMedia(r.v);
+            profundidade = autoProf !== null ? autoProf : (r.v['F'] ? pf(r.v['F']) : '—');
+          } else if (ose.tipo === 'MND') profundidade = r.v['D'] ? pf(r.v['D']) : '—';
 
           let pavimento = '—';
           if (ose.tipo === 'ESC') pavimento = r.v['Y'] || '—';
@@ -874,6 +883,56 @@ export const TrechosTab: React.FC = () => {
   const displayCanteiroValor = displayBmValor * (cfg.k || 0);
   const displayExecPeriodoValor = displayBmValor * (1 + (cfg.k || 0));
 
+  // Detect unclosed launches outside active period for this frente
+  const outOfPeriodInfo = useMemo(() => {
+    const fechs = fLanc.fech || [];
+    const inClosedFech = (d: string) => fechs.some((fe: Fechamento) => d >= fe.ini && d <= fe.fim);
+    const dates: string[] = [];
+    (fLanc.oses || []).forEach((o: OSE) => {
+      (o.rows || []).forEach((r: OSERow) => {
+        if (r.d && /^\d{4}-\d{2}-\d{2}$/.test(r.d) && !inP(r.d, cfg, frenteId) && !inClosedFech(r.d)) {
+          dates.push(r.d);
+        }
+      });
+    });
+    (fLanc.itens || []).forEach((it: AvulsoItem) => {
+      if (it.d && /^\d{4}-\d{2}-\d{2}$/.test(it.d) && !inP(it.d, cfg, frenteId) && !inClosedFech(it.d)) {
+        dates.push(it.d);
+      }
+    });
+    dates.sort();
+    return {
+      count: dates.length,
+      minDate: dates[0] || null,
+      maxDate: dates[dates.length - 1] || null,
+    };
+  }, [fLanc, cfg, frenteId]);
+
+  const handleExpandPeriodoToLaunches = () => {
+    if (!outOfPeriodInfo.minDate || !outOfPeriodInfo.maxDate) return;
+    const nextIni = outOfPeriodInfo.minDate < pAtivo.ini ? outOfPeriodInfo.minDate : pAtivo.ini;
+    const nextFim = outOfPeriodInfo.maxDate > pAtivo.fim ? outOfPeriodInfo.maxDate : pAtivo.fim;
+    updateConfig((prev: Config) => ({
+      ...prev,
+      frentes: (prev.frentes || []).map((fr: any) =>
+        fr.id === frenteId ? { ...fr, periodo: { ini: nextIni, fim: nextFim } } : fr
+      ),
+    }));
+    toast(`Período de ${f?.nome || 'frente'} ajustado para ${dbr(nextIni)} a ${dbr(nextFim)} ✓`);
+  };
+
+  const handleLinkFrenteToContrato = (contratoId: string) => {
+    if (!contratoId) return;
+    updateConfig((prev: Config) => ({
+      ...prev,
+      frentes: (prev.frentes || []).map((fr: any) =>
+        fr.id === frenteId ? { ...fr, contrato: contratoId } : fr
+      ),
+    }));
+    const ct = cfg.contratos.find((c: any) => c.id === contratoId);
+    toast(`Frente vinculada ao contrato ${ct?.n || ''} (${ct?.obra || ''}) ✓`);
+  };
+
   // Trecho rows to show: In current period or all periods, SHOW ALL ROWS so nothing disappears while typing!
   const allRows = currentOse ? currentOse.rows || [] : [];
   const rowsWithIndex = allRows.map((row, index) => ({ row, originalIndex: index }));
@@ -1069,6 +1128,59 @@ export const TrechosTab: React.FC = () => {
               Voltar ao Período Atual
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Unlinked Contract Warning */}
+      {!contrato && (
+        <div className="p-3.5 rounded-2xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <div>
+              <p className="font-bold text-sm text-amber-300">
+                Frente &ldquo;{f?.nome}&rdquo; sem contrato vinculado no Painel de Controle
+              </p>
+              <p className="text-[11px] text-amber-200/80">
+                Enquanto não houver contrato vinculado, os lançamentos desta frente não aparecerão no Painel de Controle nem no Dashboard.
+              </p>
+            </div>
+          </div>
+          <select
+            value=""
+            onChange={(e) => handleLinkFrenteToContrato(e.target.value)}
+            className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-100 font-bold text-xs cursor-pointer"
+          >
+            <option value="">Selecionar contrato para vincular…</option>
+            {ordC(cfg.contratos || []).map((c: any) => (
+              <option key={c.id} value={c.id} className="bg-slate-900 text-white">
+                {c.n} · {c.obra}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* Out-of-period Launches Warning */}
+      {!isClosedPeriod && outOfPeriodInfo.count > 0 && (
+        <div className="p-3.5 rounded-2xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-2.5">
+            <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+            <div>
+              <p className="font-bold text-sm text-amber-300">
+                {outOfPeriodInfo.count} lançamento(s) fora do período ativo ({dbr(pAtivo.ini)} a {dbr(pAtivo.fim)})
+              </p>
+              <p className="text-[11px] text-amber-200/80">
+                Datas lançadas entre {dbr(outOfPeriodInfo.minDate)} e {dbr(outOfPeriodInfo.maxDate)} não entram no Painel de Controle nem na Medição enquanto o período da frente não incluí-las.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleExpandPeriodoToLaunches}
+            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
+          >
+            Ajustar período para incluir lançamentos
+          </button>
         </div>
       )}
 
@@ -1314,6 +1426,30 @@ export const TrechosTab: React.FC = () => {
                               );
                             }
 
+                            if (currentOse!.tipo === 'ESC' && e.k === 'G') {
+                              const autoG = calcEscProfMedia(row.v);
+                              const displayG =
+                                autoG !== null
+                                  ? autoG.toLocaleString('pt-BR', {
+                                      minimumFractionDigits: 2,
+                                      maximumFractionDigits: 3,
+                                    })
+                                  : val;
+                              return (
+                                <td key={e.k} className="text-right">
+                                  <input
+                                    type="text"
+                                    readOnly
+                                    value={displayG}
+                                    placeholder="0,00"
+                                    title="Calculado automaticamente: DN/1000 + Berço + Profundidade Pontual"
+                                    className="text-xs text-right font-semibold text-[var(--cy)] bg-[rgba(var(--cyr),0.08)] border border-[var(--ln)] rounded-md px-1.5 py-1 cursor-default"
+                                    style={{ width: '82px' }}
+                                  />
+                                </td>
+                              );
+                            }
+
                             return (
                               <td key={e.k} className={e.t === 'n' ? 'text-right' : ''}>
                                 <input
@@ -1417,7 +1553,7 @@ export const TrechosTab: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleAddAvulsoToOSE}
-                    className="px-3 py-1 rounded-lg font-bold text-xs bg-[var(--cy)] text-black hover:opacity-90 shadow-sm flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1 rounded-lg font-bold text-xs bg-[var(--cy)] text-white hover:opacity-90 shadow-sm flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Lançar Serviço na OSE
@@ -1826,8 +1962,8 @@ export const TrechosTab: React.FC = () => {
                       key={q.id}
                       className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
                         isAssigned
-                          ? 'bg-blue-950/40 border-blue-500/60 text-white shadow-sm'
-                          : 'bg-[rgba(var(--w),0.03)] border-[var(--ln)] text-[var(--tx)] hover:bg-[rgba(var(--w),0.08)]'
+                          ? 'bg-[rgba(var(--cyr),0.12)] border-[var(--cy)] text-[var(--tx)] shadow-sm'
+                          : 'bg-[rgba(var(--w),0.04)] border-[var(--ln)] text-[var(--tx)] hover:bg-[rgba(var(--w),0.08)]'
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -2169,7 +2305,7 @@ export const TrechosTab: React.FC = () => {
                                 <span className="font-bold text-sm text-[var(--tx)] flex items-center gap-2">
                                   {summary.equipeNome}
                                   {isFocused && (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--cy)] text-black">
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--cy)] text-white">
                                       Filtrado
                                     </span>
                                   )}
