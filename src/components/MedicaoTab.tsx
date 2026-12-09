@@ -28,6 +28,8 @@ import {
   Calendar,
   Layers,
   FileSpreadsheet,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { Config, Contrato, Fechamento, Frente, FrenteLancamentos, Remanejamento } from '../types';
 
@@ -43,6 +45,7 @@ export const MedicaoTab: React.FC = () => {
     updateFrenteLancamento,
     downloadBMFile,
     toast,
+    openFrente,
   } = useData() as any;
 
   // Remanejamento form state
@@ -50,6 +53,7 @@ export const MedicaoTab: React.FC = () => {
   const [remDestino, setRemDestino] = useState('');
   const [remValor, setRemValor] = useState('');
   const [remObs, setRemObs] = useState('');
+  const [histFilter, setHistFilter] = useState<'all' | 'pend' | 'med'>('all');
 
   if (!cfg) return null;
 
@@ -343,12 +347,53 @@ export const MedicaoTab: React.FC = () => {
           <button
             type="button"
             onClick={handleFecharMedicao}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[rgba(var(--w),0.08)] border border-[var(--ln)] text-[var(--tx)] hover:border-[var(--cy)] flex items-center gap-1.5"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-[rgba(var(--w),0.08)] border border-[var(--ln)] text-[var(--tx)] hover:border-[var(--cy)] flex items-center gap-1.5 cursor-pointer"
           >
             <CheckCircle className="w-4 h-4 text-emerald-400" />
             Fechar medição nº {sn.n}
           </button>
         </div>
+      </div>
+
+      {/* Checklist Rápido de Pré-Fechamento */}
+      <div
+        className={`px-4 py-2.5 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+          !sn.ct
+            ? 'bg-amber-950/35 border-amber-500/40 text-amber-200'
+            : sn.cols.length === 0
+            ? 'bg-[rgba(var(--w),0.03)] border-[var(--ln)] text-[var(--mu)]'
+            : 'bg-blue-950/25 border-blue-500/25 text-[var(--tx2)]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {!sn.ct ? (
+            <>
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="font-semibold text-amber-300">
+                Frente sem contrato vinculado: vincule na aba &ldquo;Cadastro de contratos&rdquo; ou &ldquo;Painel de Controle&rdquo; para integrar o valor medido ao financeiro.
+              </span>
+            </>
+          ) : sn.cols.length === 0 ? (
+            <span>
+              Nenhuma produção apurada no período {dbr(sn.ini)} a {dbr(sn.fim)}. Lance os trechos na aba <b>Trechos (OSE)</b>.
+            </span>
+          ) : (
+            <>
+              <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                Conferência do BM nº {sn.n}: <b>{osesSummary.oses.filter((o) => o.hasProduction).length} OSE(s)</b> com produção · Contrato <b>{sn.ct}</b> · Pronta para exportar ou fechar.
+              </span>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => openFrente(frenteId, 't')}
+          className="text-xs font-bold text-[var(--cy)] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          Editar lançamentos em Trechos
+          <ExternalLink className="w-3 h-3" />
+        </button>
       </div>
 
       {/* KPI Cards */}
@@ -414,16 +459,19 @@ export const MedicaoTab: React.FC = () => {
               return (
                 <div
                   key={ose.id}
-                  className={`p-3.5 rounded-2xl border transition-all ${
+                  onClick={() => openFrente(frenteId, 't', ose.id)}
+                  title={`Clique para abrir "${ose.nome}" na aba Trechos (OSE)`}
+                  className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
                     ose.hasProduction
-                      ? 'bg-[rgba(var(--w),0.03)] border-[var(--ln)] hover:border-[var(--cy)]/50'
-                      : 'bg-[rgba(var(--w),0.01)] border-[var(--ln)]/40 opacity-60'
+                      ? 'bg-[rgba(var(--w),0.03)] border-[var(--ln)] hover:border-[var(--cy)]/60'
+                      : 'bg-[rgba(var(--w),0.01)] border-[var(--ln)]/40 opacity-60 hover:opacity-90'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-bold text-sm text-[var(--tx)] truncate block" title={ose.nome}>
-                        {ose.nome}
+                      <span className="font-bold text-sm text-[var(--tx)] truncate flex items-center gap-1" title={ose.nome}>
+                        <span className="truncate">{ose.nome}</span>
+                        <ExternalLink className="w-3 h-3 text-[var(--cy)] opacity-60 shrink-0" />
                       </span>
                       <span
                         className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -849,9 +897,33 @@ export const MedicaoTab: React.FC = () => {
 
       {/* Medições Fechadas History Table */}
       <div className="gkf-card space-y-3">
-        <h3 className="text-base font-bold text-[var(--tx)]">
-          Histórico de Medições Fechadas ({f.nome})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-[var(--tx)]">
+            Histórico de Medições Fechadas ({f.nome})
+          </h3>
+          {F.length > 0 && (
+            <div className="flex items-center gap-1 text-[11px]">
+              {[
+                { id: 'all', label: `Todas (${F.length})` },
+                { id: 'pend', label: `Pendentes (${F.filter((x) => x.st !== 'med').length})` },
+                { id: 'med', label: `Medidas (${F.filter((x) => x.st === 'med').length})` },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setHistFilter(opt.id as any)}
+                  className={`px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+                    histFilter === opt.id
+                      ? 'bg-[var(--cy)] text-white border-[var(--cy)]'
+                      : 'bg-[rgba(var(--w),0.04)] text-[var(--mu)] border-[var(--ln)] hover:text-[var(--tx)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="gkf-table-wrap">
           <table className="gkf-table">
             <thead>
@@ -865,16 +937,22 @@ export const MedicaoTab: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {F.length === 0 ? (
+              {F.filter((x) =>
+                histFilter === 'all' ? true : histFilter === 'med' ? x.st === 'med' : x.st !== 'med'
+              ).length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-6 text-[var(--mu)] text-xs">
-                    Nenhuma medição fechada nesta frente de trabalho.
+                    {F.length === 0
+                      ? 'Nenhuma medição fechada nesta frente de trabalho.'
+                      : 'Nenhuma medição encontrada para este filtro.'}
                   </td>
                 </tr>
               ) : (
-                F.map((item: Fechamento, idx: number) => {
+                F.filter((x) =>
+                  histFilter === 'all' ? true : histFilter === 'med' ? x.st === 'med' : x.st !== 'med'
+                ).map((item: Fechamento) => {
                   const isMedido = item.st === 'med';
-                  const isLast = idx === F.length - 1;
+                  const isLast = item.n === F[F.length - 1]?.n;
 
                   return (
                     <tr key={item.n}>

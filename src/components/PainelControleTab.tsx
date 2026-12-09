@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import { useData } from '../context/DataContext';
 import {
   ordC,
@@ -18,9 +18,22 @@ import {
   remO,
   remDe,
 } from '../engine/calc';
-import { Search, AlertTriangle, Calendar, Link2 } from 'lucide-react';
+import {
+  Search,
+  AlertTriangle,
+  Calendar,
+  Link2,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  EyeOff,
+  ExternalLink,
+  FileSpreadsheet,
+} from 'lucide-react';
 import { Contrato, Frente, Fechamento, OSE, OSERow, AvulsoItem } from '../types';
 import { NumericInput } from './NumericInput';
+
+type SortKey = 'default' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T';
 
 export const PainelControleTab: React.FC = () => {
   const {
@@ -32,14 +45,46 @@ export const PainelControleTab: React.FC = () => {
     setFilt,
     updateConfig,
     toast,
+    openFrente,
   } = useData() as any;
+
+  const [hideFinalizados, setHideFinalizados] = useState(false);
+  const [quickFilter, setQuickFilter] = useState<'all' | 'prod' | 'semsaldo' | 'retido'>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+
+  const finalizedCount = useMemo(
+    () => (cfg?.contratos || []).filter((c: Contrato) => !!c.bx).length,
+    [cfg?.contratos]
+  );
 
   if (!cfg) return null;
 
   const sortedContratos = ordC(cfg.contratos);
-  const filteredContratos = filtC(sortedContratos, filt, cfg);
+  const baseFilteredContratos = filtC(sortedContratos, filt, cfg);
 
-  // Global totals
+  // Compute financial rows first so quick filters and sorting work on live calculated figures
+  const allCalculatedRows = baseFilteredContratos.map((c) => ({
+    c,
+    r: calc(c, cfg, ln, prm, tpl),
+  }));
+
+  const visibleRows = allCalculatedRows
+    .filter(({ c, r }) => {
+      if (hideFinalizados && c.bx) return false;
+      if (quickFilter === 'prod' && !(r.N > 0.005)) return false;
+      if (quickFilter === 'semsaldo' && !(r.S < -0.005)) return false;
+      if (quickFilter === 'retido' && !(r.Q > 0.005)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortKey === 'default') return 0;
+      const valA = sortKey === 'L' ? a.c.L || 0 : a.r[sortKey];
+      const valB = sortKey === 'L' ? b.c.L || 0 : b.r[sortKey];
+      return sortDir === 'desc' ? valB - valA : valA - valB;
+    });
+
+  // Global totals across visible rows
   const T = {
     L: 0,
     M: 0,
@@ -53,8 +98,7 @@ export const PainelControleTab: React.FC = () => {
     T: 0,
   };
 
-  const calculatedRows = filteredContratos.map((c) => {
-    const r = calc(c, cfg, ln, prm, tpl);
+  const calculatedRows = visibleRows.map(({ c, r }) => {
     T.L += c.L || 0;
     T.nl += c.nl || 0;
     T.M += r.M;
@@ -67,6 +111,28 @@ export const PainelControleTab: React.FC = () => {
     T.T += r.T;
     return { c, r };
   });
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      if (sortDir === 'desc') {
+        setSortDir('asc');
+      } else {
+        setSortKey('default');
+      }
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'S' ? 'asc' : 'desc');
+    }
+  };
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 opacity-40 inline ml-1" />;
+    return sortDir === 'desc' ? (
+      <ArrowDown className="w-3 h-3 text-[var(--cy)] inline ml-1" />
+    ) : (
+      <ArrowUp className="w-3 h-3 text-[var(--cy)] inline ml-1" />
+    );
+  };
 
   const handleUpdateField = (cId: string, key: string, val: any) => {
     updateConfig((prev: any) => ({
@@ -207,50 +273,94 @@ export const PainelControleTab: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Search and Filters Bar */}
-      <div className="gkf-card flex flex-wrap items-center justify-between gap-3 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-[var(--mu)] absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Buscar por número, obra, polo..."
-              value={filt.q}
-              onChange={(e) => setFilt((prev: any) => ({ ...prev, q: e.target.value }))}
-              className="pl-9 pr-3 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs w-64 focus:outline-none focus:border-[var(--cy)]"
-            />
+      <div className="gkf-card space-y-3 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-[var(--mu)] absolute left-3 top-2" />
+              <input
+                type="text"
+                placeholder="Buscar por número, obra, polo..."
+                value={filt.q}
+                onChange={(e) => setFilt((prev: any) => ({ ...prev, q: e.target.value }))}
+                className="pl-9 pr-3 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs w-64 focus:outline-none focus:border-[var(--cy)]"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-[var(--mu)] font-medium">
+              Situação:
+              <select
+                value={filt.s}
+                onChange={(e) => setFilt((prev: any) => ({ ...prev, s: e.target.value }))}
+                className="px-2.5 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs cursor-pointer"
+              >
+                <option value="">Todas</option>
+                <option value="vig">Vigentes</option>
+                <option value="renov">A renovar (menos de 90 dias)</option>
+                <option value="venc">Vencidos</option>
+                <option value="fin">Finalizados</option>
+                <option value="ag">Aguardando</option>
+                <option value="sd">Sem data final</option>
+              </select>
+            </label>
+
+            {(filt.q || filt.s || hideFinalizados || quickFilter !== 'all' || sortKey !== 'default') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilt({ q: '', s: '' });
+                  setHideFinalizados(false);
+                  setQuickFilter('all');
+                  setSortKey('default');
+                }}
+                className="px-2.5 py-1 text-xs text-[var(--mu)] hover:text-[var(--tx)] rounded-lg border border-[var(--ln)] cursor-pointer"
+              >
+                Limpar filtros
+              </button>
+            )}
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-[var(--mu)] font-medium">
-            Situação:
-            <select
-              value={filt.s}
-              onChange={(e) => setFilt((prev: any) => ({ ...prev, s: e.target.value }))}
-              className="px-2.5 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs cursor-pointer"
-            >
-              <option value="">Todas</option>
-              <option value="vig">Vigentes</option>
-              <option value="renov">A renovar (menos de 90 dias)</option>
-              <option value="venc">Vencidos</option>
-              <option value="fin">Finalizados</option>
-              <option value="ag">Aguardando</option>
-              <option value="sd">Sem data final</option>
-            </select>
-          </label>
-
-          {(filt.q || filt.s) && (
-            <button
-              type="button"
-              onClick={() => setFilt({ q: '', s: '' })}
-              className="px-2.5 py-1 text-xs text-[var(--mu)] hover:text-[var(--tx)] rounded-lg border border-[var(--ln)]"
-            >
-              Limpar filtros
-            </button>
-          )}
+          <span className="text-xs text-[var(--mu)] font-medium tabular-nums">
+            {calculatedRows.length} de {cfg.contratos.length} contratos
+          </span>
         </div>
 
-        <span className="text-xs text-[var(--mu)]">
-          {filteredContratos.length} de {cfg.contratos.length} contratos
-        </span>
+        {/* Quick Operational Filter Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--ln)] text-[11px]">
+          <span className="text-[var(--mu)] font-semibold mr-1">Visão rápida:</span>
+          <button
+            type="button"
+            onClick={() => setHideFinalizados((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+              hideFinalizados
+                ? 'bg-[var(--cy)] text-white border-[var(--cy)]'
+                : 'bg-[rgba(var(--w),0.05)] text-[var(--tx2)] border-[var(--ln)] hover:border-[var(--cy)]'
+            }`}
+          >
+            <EyeOff className="w-3 h-3" />
+            Ocultar finalizados ({finalizedCount})
+          </button>
+
+          {[
+            { id: 'all', label: 'Todos da lista' },
+            { id: 'prod', label: 'Com produção no período (N)' },
+            { id: 'semsaldo', label: 'Exec. s/ Saldo (S)' },
+            { id: 'retido', label: 'Com saldo retido (Q)' },
+          ].map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setQuickFilter(chip.id as any)}
+              className={`px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+                quickFilter === chip.id
+                  ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+                  : 'bg-[rgba(var(--w),0.04)] text-[var(--mu)] border-[var(--ln)] hover:text-[var(--tx)]'
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Diagnostic Alerts for Unlinked Frentes or Out-of-Period Launches */}
@@ -338,74 +448,161 @@ export const PainelControleTab: React.FC = () => {
 
       {/* Main Financial Spreadsheet */}
       <div className="gkf-card space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[var(--tx)]">
               Painel Geral de Controle de Contratos e Medições
             </h3>
             <p className="text-xs text-[var(--mu)]">
-              Acompanhamento financeiro integrado CASAN com saldos contratuais, medições anteriores e faturamento previsto.
+              Clique nos títulos numéricos para ordenar, ou no nome da frente vinculada para abrir direto em Trechos / Medição.
             </p>
           </div>
+          <span className="text-[11px] text-[var(--mu)]">
+            Colunas com <span className="font-bold text-[var(--tx)]">✎</span> permitem edição direta
+          </span>
         </div>
 
-        <div className="overflow-x-auto rounded-xl">
-          <table className="w-full border-collapse text-xs tabular-nums">
+        <div className="overflow-auto max-h-[68vh] rounded-xl border border-[var(--ln)]">
+          <table className="w-full border-collapse text-xs tabular-nums gkf-table-sticky">
             <thead>
               <tr className="border-b border-[var(--ln)] text-[var(--mu)]">
-                <th className="text-left font-bold py-2 px-1.5 text-[11px] leading-tight">Contrato</th>
-                <th className="text-left font-bold py-2 px-1.5 text-[11px] leading-tight">Obra</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight">Contratado<br/>(L)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight text-[var(--cy)]">Previsto Faturam.<br/>(M)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight text-blue-300">Exec. Período<br/>(N)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight">Exec. Legado<br/>(nl)*</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight text-amber-300">Pendente Med.<br/>(O)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight">Acumulado Med.<br/>(P)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight text-amber-400">Saldo Retido<br/>(Q)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight text-emerald-400">Saldo c/ Exec.<br/>(R)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight text-red-400">Exec. s/ Saldo<br/>(S)</th>
-                <th className="text-right font-bold py-2 px-1.5 text-[11px] leading-tight">Saldo Contratos<br/>(T)</th>
+                <th className="text-left font-bold py-2.5 px-2 text-[11px] leading-tight md:sticky md:left-0 md:z-30 gkf-sticky-surface min-w-[88px]">
+                  Contrato
+                </th>
+                <th className="text-left font-bold py-2.5 px-2 text-[11px] leading-tight md:sticky md:left-[88px] md:z-30 gkf-sticky-surface md:border-r md:border-[var(--ln)] min-w-[156px]">
+                  Obra / Frente
+                </th>
+                <th
+                  onClick={() => toggleSort('L')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight cursor-pointer hover:text-[var(--tx)] select-none"
+                  title="Clique para ordenar por Valor Contratado (editável)"
+                >
+                  Contratado ✎<br/>(L){renderSortIcon('L')}
+                </th>
+                <th
+                  onClick={() => toggleSort('M')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight text-[var(--cy)] cursor-pointer hover:opacity-80 select-none"
+                  title="Clique para ordenar por Previsto Faturamento"
+                >
+                  Previsto Faturam.<br/>(M){renderSortIcon('M')}
+                </th>
+                <th
+                  onClick={() => toggleSort('N')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight text-blue-300 cursor-pointer hover:opacity-80 select-none"
+                  title="Clique para ordenar por Exec. Período"
+                >
+                  Exec. Período<br/>(N){renderSortIcon('N')}
+                </th>
+                <th className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight">
+                  Exec. Legado ✎<br/>(nl)*
+                </th>
+                <th
+                  onClick={() => toggleSort('O')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight text-amber-300 cursor-pointer hover:opacity-80 select-none"
+                  title="Clique para ordenar por Pendente Med. (editável)"
+                >
+                  Pendente Med. ✎<br/>(O){renderSortIcon('O')}
+                </th>
+                <th
+                  onClick={() => toggleSort('P')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight cursor-pointer hover:text-[var(--tx)] select-none"
+                  title="Clique para ordenar por Acumulado Med. (editável)"
+                >
+                  Acumulado Med. ✎<br/>(P){renderSortIcon('P')}
+                </th>
+                <th
+                  onClick={() => toggleSort('Q')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight text-amber-400 cursor-pointer hover:opacity-80 select-none"
+                >
+                  Saldo Retido<br/>(Q){renderSortIcon('Q')}
+                </th>
+                <th
+                  onClick={() => toggleSort('R')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight text-emerald-400 cursor-pointer hover:opacity-80 select-none"
+                >
+                  Saldo c/ Exec.<br/>(R){renderSortIcon('R')}
+                </th>
+                <th
+                  onClick={() => toggleSort('S')}
+                  className="text-right font-bold py-2.5 px-1.5 text-[11px] leading-tight text-red-400 cursor-pointer hover:opacity-80 select-none"
+                >
+                  Exec. s/ Saldo<br/>(S){renderSortIcon('S')}
+                </th>
+                <th
+                  onClick={() => toggleSort('T')}
+                  className="text-right font-bold py-2.5 px-2 text-[11px] leading-tight cursor-pointer hover:text-[var(--tx)] select-none"
+                >
+                  Saldo Contratos<br/>(T){renderSortIcon('T')}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgba(var(--w),0.05)]">
-              {calculatedRows.map(({ c, r }) => {
-                const hasRem = remTem(c, cfg);
-                const linkedFrentes = (cfg.frentes || []).filter((f: Frente) => f.contrato === c.id);
-                const linkedOutVal = linkedFrentes.reduce((acc: number, f: Frente) => {
-                  const fd = frentesDiag.find((x: any) => x.f.id === f.id);
-                  return acc + (fd?.outVal || 0);
-                }, 0);
-                return (
-                  <tr key={c.id} className="hover:bg-white/5 transition-colors">
-                    {/* Contrato number */}
-                    <td className="py-1 px-1.5">
-                      <input
-                        type="text"
-                        value={c.n || ''}
-                        onChange={(e) => handleUpdateField(c.id, 'n', e.target.value)}
-                        className="font-bold text-xs py-0.5 px-1.5 rounded border border-transparent hover:border-[var(--ln)] focus:border-[var(--cy)] bg-transparent w-20"
-                      />
-                    </td>
+              {calculatedRows.length === 0 ? (
+                <tr>
+                  <td colSpan={12} className="text-center py-8 text-xs text-[var(--mu)]">
+                    Nenhum contrato encontrado para os filtros aplicados.
+                  </td>
+                </tr>
+              ) : (
+                calculatedRows.map(({ c, r }) => {
+                  const hasRem = remTem(c, cfg);
+                  const linkedFrentes = (cfg.frentes || []).filter((f: Frente) => f.contrato === c.id);
+                  const linkedOutVal = linkedFrentes.reduce((acc: number, f: Frente) => {
+                    const fd = frentesDiag.find((x: any) => x.f.id === f.id);
+                    return acc + (fd?.outVal || 0);
+                  }, 0);
+                  return (
+                    <tr key={c.id} className="group hover:bg-white/5 transition-colors">
+                      {/* Contrato number */}
+                      <td className="py-1.5 px-2 md:sticky md:left-0 md:z-10 gkf-sticky-surface">
+                        <input
+                          type="text"
+                          value={c.n || ''}
+                          onChange={(e) => handleUpdateField(c.id, 'n', e.target.value)}
+                          className="font-bold text-xs py-0.5 px-1.5 rounded border border-transparent hover:border-[var(--ln)] focus:border-[var(--cy)] bg-transparent w-20"
+                        />
+                      </td>
 
-                    {/* Obra */}
-                    <td className="py-1 px-1.5">
-                      <input
-                        type="text"
-                        value={c.obra || ''}
-                        onChange={(e) => handleUpdateField(c.id, 'obra', e.target.value)}
-                        className="text-xs py-0.5 px-1.5 rounded border border-transparent hover:border-[var(--ln)] focus:border-[var(--cy)] bg-transparent w-36 truncate"
-                      />
-                      {linkedFrentes.length > 0 && (
-                        <div className="px-1.5 text-[10px] text-[var(--cy)] truncate max-w-[145px]" title={`Frente(s) vinculada(s): ${linkedFrentes.map((f: Frente) => f.nome).join(', ')}`}>
-                          ↳ {linkedFrentes.map((f: Frente) => f.nome).join(', ')}
-                        </div>
-                      )}
-                      {c.bx && (
-                        <span className="inline-block ml-1.5 mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-500/20 text-[var(--mu)] border border-[var(--ln)]">
-                          Finalizado
-                        </span>
-                      )}
-                    </td>
+                      {/* Obra */}
+                      <td className="py-1.5 px-2 md:sticky md:left-[88px] md:z-10 gkf-sticky-surface md:border-r md:border-[var(--ln)]">
+                        <input
+                          type="text"
+                          value={c.obra || ''}
+                          onChange={(e) => handleUpdateField(c.id, 'obra', e.target.value)}
+                          className="text-xs font-medium py-0.5 px-1.5 rounded border border-transparent hover:border-[var(--ln)] focus:border-[var(--cy)] bg-transparent w-36 truncate"
+                        />
+                        {linkedFrentes.length > 0 && (
+                          <div className="px-1.5 flex flex-col gap-0.5">
+                            {linkedFrentes.map((lf: Frente) => (
+                              <div key={lf.id} className="flex items-center gap-1 max-w-[148px]">
+                                <button
+                                  type="button"
+                                  onClick={() => openFrente(lf.id, 't')}
+                                  className="text-[10px] text-[var(--cy)] hover:underline truncate cursor-pointer flex items-center gap-0.5 font-semibold"
+                                  title={`Abrir frente "${lf.nome}" em Trechos (OSE)`}
+                                >
+                                  <span>↳ {lf.nome}</span>
+                                  <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openFrente(lf.id, 'm')}
+                                  className="text-[var(--mu)] hover:text-[var(--cy)] cursor-pointer shrink-0"
+                                  title={`Abrir medição BM de "${lf.nome}"`}
+                                  aria-label={`Abrir medição de ${lf.nome}`}
+                                >
+                                  <FileSpreadsheet className="w-2.5 h-2.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {c.bx && (
+                          <span className="inline-block ml-1.5 mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-500/20 text-[var(--mu)] border border-[var(--ln)]">
+                            Finalizado
+                          </span>
+                        )}
+                      </td>
 
                     {/* Contratado (L) */}
                     <td className="text-right py-1 px-1.5">
@@ -498,17 +695,23 @@ export const PainelControleTab: React.FC = () => {
                       {fmt(r.S)} {c.so !== undefined ? '✎' : ''}
                     </td>
 
-                    {/* Saldo de contratos (T) */}
-                    <td className="text-right text-xs font-bold text-[var(--tx)] py-1 px-1.5">
-                      {fmt(r.T)}
-                    </td>
-                  </tr>
-                );
-              })}
+                      {/* Saldo de contratos (T) */}
+                      <td className="text-right text-xs font-bold text-[var(--tx)] py-1.5 px-2">
+                        {fmt(r.T)}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
             <tfoot>
-              <tr className="bg-white/5 font-extrabold border-t border-[var(--ln)]">
-                <td colSpan={2} className="py-2.5 px-2 text-xs">SUBTOTAL OBRAS</td>
+              <tr className="font-extrabold border-t border-[var(--ln)]">
+                <td
+                  colSpan={2}
+                  className="py-2.5 px-2 text-xs md:sticky md:left-0 md:z-30 gkf-sticky-surface md:border-r md:border-[var(--ln)]"
+                >
+                  SUBTOTAL OBRAS
+                </td>
                 <td className="text-right py-2.5 px-1.5 text-xs">{fmt(T.L)}</td>
                 <td className="text-right py-2.5 px-1.5 text-xs text-[var(--cy)]">{fmt(T.M)}</td>
                 <td className="text-right py-2.5 px-1.5 text-xs text-blue-300">{fmt(T.N)}</td>
@@ -518,7 +721,7 @@ export const PainelControleTab: React.FC = () => {
                 <td className="text-right py-2.5 px-1.5 text-xs text-amber-400">{fmt(T.Q)}</td>
                 <td className="text-right py-2.5 px-1.5 text-xs text-emerald-400">{fmt(T.R)}</td>
                 <td className="text-right py-2.5 px-1.5 text-xs text-red-400">{fmt(T.S)}</td>
-                <td className="text-right py-2.5 px-1.5 text-xs font-black">{fmt(T.T)}</td>
+                <td className="text-right py-2.5 px-2 text-xs font-black">{fmt(T.T)}</td>
               </tr>
             </tfoot>
           </table>

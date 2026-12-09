@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useData } from '../context/DataContext';
 import {
   ordC,
   filtC,
+  calc,
   fmt,
   pn,
   dbr,
@@ -12,7 +13,7 @@ import {
   buildDash,
   dashRows,
 } from '../engine/calc';
-import { Plus, Trash2, X, Search, FileDown } from 'lucide-react';
+import { Plus, Trash2, X, Search, FileDown, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
 import { Config, Contrato, Frente } from '../types';
 import { NumericInput } from './NumericInput';
 
@@ -37,6 +38,31 @@ export const CadastroTab: React.FC = () => {
   const [di, setDi] = useState('');
   const [df, setDf] = useState('');
   const [valor, setValor] = useState('');
+
+  const statusStats = useMemo(() => {
+    const list = cfg?.contratos || [];
+    const todayMs = new Date(hoje() + 'T00:00:00').getTime();
+    let venc = 0;
+    let renov = 0;
+    let vig = 0;
+    let fin = 0;
+    let ag = 0;
+    list.forEach((c: Contrato) => {
+      if (c.bx) {
+        fin++;
+        return;
+      }
+      if (!c.n || String(c.n).toLowerCase().includes('aguard')) {
+        ag++;
+      }
+      if (!c.df) return;
+      const d = Math.floor((new Date(c.df + 'T00:00:00').getTime() - todayMs) / 864e5);
+      if (d < 0) venc++;
+      else if (d < 90) renov++;
+      else vig++;
+    });
+    return { total: list.length, venc, renov, vig, fin, ag };
+  }, [cfg?.contratos]);
 
   if (!cfg) return null;
 
@@ -357,69 +383,147 @@ export const CadastroTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="gkf-card flex flex-wrap items-center justify-between gap-3 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-[var(--mu)] absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Buscar por número, obra, polo..."
-              value={filt.q}
-              onChange={(e) => setFilt((prev: any) => ({ ...prev, q: e.target.value }))}
-              className="pl-9 pr-3 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs w-64 focus:outline-none focus:border-[var(--cy)]"
-            />
+      {/* Filter Bar & Clickable Expiration Counters */}
+      <div className="gkf-card space-y-3 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-[var(--mu)] absolute left-3 top-2" />
+              <input
+                type="text"
+                placeholder="Buscar por número, obra, polo..."
+                value={filt.q}
+                onChange={(e) => setFilt((prev: any) => ({ ...prev, q: e.target.value }))}
+                className="pl-9 pr-3 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs w-64 focus:outline-none focus:border-[var(--cy)]"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-[var(--mu)] font-medium">
+              Situação:
+              <select
+                value={filt.s}
+                onChange={(e) => setFilt((prev: any) => ({ ...prev, s: e.target.value }))}
+                className="px-2.5 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs cursor-pointer"
+              >
+                <option value="">Todas</option>
+                <option value="vig">Vigentes</option>
+                <option value="renov">A renovar (menos de 90 dias)</option>
+                <option value="venc">Vencidos</option>
+                <option value="fin">Finalizados</option>
+                <option value="ag">Aguardando</option>
+                <option value="sd">Sem data final</option>
+              </select>
+            </label>
+
+            {(filt.q || filt.s) && (
+              <button
+                type="button"
+                onClick={() => setFilt({ q: '', s: '' })}
+                className="px-2.5 py-1 text-xs text-[var(--mu)] hover:text-[var(--tx)] rounded-lg border border-[var(--ln)] cursor-pointer"
+              >
+                Limpar filtros
+              </button>
+            )}
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-[var(--mu)] font-medium">
-            Situação:
-            <select
-              value={filt.s}
-              onChange={(e) => setFilt((prev: any) => ({ ...prev, s: e.target.value }))}
-              className="px-2.5 py-1.5 rounded-xl bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] text-xs cursor-pointer"
-            >
-              <option value="">Todas</option>
-              <option value="vig">Vigentes</option>
-              <option value="renov">A renovar (menos de 90 dias)</option>
-              <option value="venc">Vencidos</option>
-              <option value="fin">Finalizados</option>
-              <option value="ag">Aguardando</option>
-              <option value="sd">Sem data final</option>
-            </select>
-          </label>
+          <span className="text-xs text-[var(--mu)] font-medium tabular-nums">
+            {filteredContratos.length} de {cfg.contratos.length} contratos
+          </span>
+        </div>
 
-          {(filt.q || filt.s) && (
+        {/* Contadores rápidos clicáveis de vencimento */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--ln)] text-[11px]">
+          <span className="text-[var(--mu)] font-semibold mr-1">Prazos:</span>
+          <button
+            type="button"
+            onClick={() => setFilt((prev: any) => ({ ...prev, s: '' }))}
+            className={`px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+              filt.s === ''
+                ? 'bg-[var(--cy)] text-white border-[var(--cy)]'
+                : 'bg-[rgba(var(--w),0.04)] text-[var(--mu)] border-[var(--ln)] hover:text-[var(--tx)]'
+            }`}
+          >
+            Todos ({statusStats.total})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilt((prev: any) => ({ ...prev, s: prev.s === 'venc' ? '' : 'venc' }))}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+              filt.s === 'venc'
+                ? 'bg-red-500 text-white border-red-500'
+                : 'bg-red-950/60 text-red-300 border-red-500/30 hover:opacity-90'
+            }`}
+          >
+            <AlertTriangle className="w-3 h-3" />
+            Vencidos ({statusStats.venc})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilt((prev: any) => ({ ...prev, s: prev.s === 'renov' ? '' : 'renov' }))}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+              filt.s === 'renov'
+                ? 'bg-amber-500 text-slate-950 border-amber-500'
+                : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:opacity-90'
+            }`}
+          >
+            <Clock className="w-3 h-3" />
+            A renovar &lt;90d ({statusStats.renov})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilt((prev: any) => ({ ...prev, s: prev.s === 'vig' ? '' : 'vig' }))}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+              filt.s === 'vig'
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-[rgba(var(--w),0.04)] text-emerald-400 border-[var(--ln)] hover:border-emerald-500/40'
+            }`}
+          >
+            <CheckCircle2 className="w-3 h-3" />
+            Vigentes ({statusStats.vig})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilt((prev: any) => ({ ...prev, s: prev.s === 'fin' ? '' : 'fin' }))}
+            className={`px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+              filt.s === 'fin'
+                ? 'bg-slate-600 text-white border-slate-500'
+                : 'bg-[rgba(var(--w),0.04)] text-[var(--mu)] border-[var(--ln)] hover:text-[var(--tx)]'
+            }`}
+          >
+            Finalizados ({statusStats.fin})
+          </button>
+          {statusStats.ag > 0 && (
             <button
               type="button"
-              onClick={() => setFilt({ q: '', s: '' })}
-              className="px-2.5 py-1 text-xs text-[var(--mu)] hover:text-[var(--tx)] rounded-lg border border-[var(--ln)]"
+              onClick={() => setFilt((prev: any) => ({ ...prev, s: prev.s === 'ag' ? '' : 'ag' }))}
+              className={`px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+                filt.s === 'ag'
+                  ? 'bg-blue-600 text-white border-blue-500'
+                  : 'bg-blue-500/10 text-blue-300 border-blue-500/20'
+              }`}
             >
-              Limpar filtros
+              Aguardando ({statusStats.ag})
             </button>
           )}
         </div>
-
-        <span className="text-xs text-[var(--mu)]">
-          {filteredContratos.length} de {cfg.contratos.length} contratos
-        </span>
       </div>
 
       {/* Contracts Table */}
       <div className="gkf-card space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-bold text-[var(--tx)]">Contratos Cadastrados</h3>
           <button
             type="button"
             onClick={handleExportDashboardHtml}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[rgba(var(--w),0.07)] border border-[var(--ln)] hover:border-[var(--cy)] flex items-center gap-1.5 text-[var(--tx)]"
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[rgba(var(--w),0.07)] border border-[var(--ln)] hover:border-[var(--cy)] flex items-center gap-1.5 text-[var(--tx)] cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5 text-blue-400" />
             Salvar cópia do dashboard (HTML)
           </button>
         </div>
 
-        <div className="gkf-table-wrap">
-          <table className="gkf-table">
+        <div className="overflow-auto max-h-[65vh] rounded-xl border border-[var(--ln)]">
+          <table className="gkf-table gkf-table-sticky">
             <thead>
               <tr>
                 <th>Número</th>
@@ -521,13 +625,37 @@ export const CadastroTab: React.FC = () => {
                       />
                     </td>
 
-                    {/* Valor Contratado (L) */}
-                    <td className="text-right" style={{ width: '130px' }}>
+                    {/* Valor Contratado (L) + Indicador visual de consumo */}
+                    <td className="text-right" style={{ width: '140px' }}>
                       <NumericInput
                         value={c.L}
                         onChange={(val) => handleUpdateContratoField(c.id, 'L', val)}
                         className="text-right text-xs font-semibold w-full bg-transparent px-2 py-1 rounded border border-transparent hover:border-[var(--ln)] focus:border-[var(--cy)]"
                       />
+                      {(c.L || 0) > 0 && (() => {
+                        const r = calc(c, cfg, ln, prm, tpl);
+                        const consumedPct = Math.min(100, Math.max(0, ((r.P + r.O + r.N) / (c.L || 1)) * 100));
+                        const rawPct = ((r.P + r.O + r.N) / (c.L || 1)) * 100;
+                        return (
+                          <div className="px-2 mt-0.5 space-y-0.5" title={`Consumo financeiro: ${rawPct.toFixed(1)}% do licitado`}>
+                            <div className="w-full h-1 rounded-full bg-[rgba(var(--w),0.08)] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  rawPct >= 100
+                                    ? 'bg-red-500'
+                                    : rawPct >= 85
+                                    ? 'bg-amber-400'
+                                    : 'bg-emerald-500'
+                                }`}
+                                style={{ width: `${consumedPct}%` }}
+                              />
+                            </div>
+                            <span className="block text-[9px] text-[var(--mu)] leading-none tabular-nums">
+                              {rawPct.toFixed(0)}% consumido
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     {/* Acumulado Anterior (P) */}

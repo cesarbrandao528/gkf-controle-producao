@@ -70,6 +70,10 @@ interface DataContextType {
   authChecked: boolean;
   logout: () => Promise<void>;
   setUserProfile: (p: UserProfile | null) => void;
+  hasUnsavedChanges: boolean;
+  isSaving: boolean;
+  lastSavedAt: string | null;
+  openFrente: (targetFrenteId: string, targetTab?: 't' | 'm', targetOseId?: string) => void;
 }
 
 const DataContext = createContext<DataContextType | null>(null);
@@ -91,6 +95,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [loading, setLoading] = useState<boolean>(true);
   const [activeToast, setActiveToast] = useState<string | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
 
   // Auth & RBAC State (Login obrigatório para todos os usuários)
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
@@ -493,6 +500,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setCfg(initialCfg);
       setLn(loadedLns);
+      setHasUnsavedChanges(false);
 
       // Select default frente
       if (frentes.length > 0) {
@@ -526,6 +534,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Update Config
   const updateConfig = useCallback(
     (updater: (prev: Config) => Config) => {
+      setHasUnsavedChanges(true);
       setCfg((prev) => {
         if (!prev) return prev;
         const next = updater(prev);
@@ -543,6 +552,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Update Frente Lancamentos
   const updateFrenteLancamento = useCallback(
     (frenteIdToUpdate: string, updater: (prev: FrenteLancamentos) => FrenteLancamentos) => {
+      setHasUnsavedChanges(true);
       setLn((prev) => {
         const current = prev[frenteIdToUpdate] || { itens: [], oses: [], fech: [] };
         const updated = updater(current);
@@ -576,6 +586,23 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, [updateConfig]);
 
+  // Direct cross-tab navigation to a specific frente (and optional OSE)
+  const openFrente = useCallback(
+    (targetFrenteId: string, targetTab: 't' | 'm' = 't', targetOseId?: string) => {
+      setFrenteId(targetFrenteId);
+      const fL = ln[targetFrenteId];
+      if (targetOseId) {
+        setOseId(targetOseId);
+      } else if (fL?.oses && fL.oses.length > 0) {
+        setOseId(fL.oses[0].id);
+      } else {
+        setOseId('__av');
+      }
+      setTab(targetTab);
+    },
+    [ln]
+  );
+
   // Manual save trigger
   const saveAll = useCallback(async (): Promise<boolean> => {
     if (!cfg) return false;
@@ -583,6 +610,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       toast('Apenas o Gestor e Editores autorizados podem salvar alterações. Seu perfil atual é de Leitor.');
       return false;
     }
+    setIsSaving(true);
     try {
       localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(cfg));
       localStorage.setItem(STORAGE_KEY_LN, JSON.stringify(ln));
@@ -595,6 +623,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Sincronizar com banco de dados central Firebase (contratos, trechos/lançamentos e fluxo)
       const authorEmail = currentUser?.email || userProfile?.email || 'gestor@gkfengenharia.com.br';
       const synced = await saveCentralProduction({ cfg, ln, fluxd }, authorEmail);
+      setHasUnsavedChanges(false);
+      setLastSavedAt(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
       if (synced) {
         toast('Lançamentos e dados sincronizados no Banco Central com sucesso ✓');
       } else {
@@ -604,23 +634,29 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e: any) {
       toast('Não foi possível salvar: ' + e.message);
       return false;
+    } finally {
+      setIsSaving(false);
     }
   }, [cfg, ln, fluxd, canEdit, currentUser, userProfile, toast]);
 
   // Auto-sync debounced to Firestore (3.5s after any edit by an authorized user)
   useEffect(() => {
-    if (!cfg || !canEdit || !authChecked || loading) return;
+    if (!cfg || !canEdit || !authChecked || loading || !hasUnsavedChanges) return;
     const timer = setTimeout(async () => {
       try {
         const authorEmail = currentUser?.email || userProfile?.email || 'gestor@gkfengenharia.com.br';
-        await saveCentralProduction({ cfg, ln, fluxd }, authorEmail);
+        const synced = await saveCentralProduction({ cfg, ln, fluxd }, authorEmail);
+        if (synced) {
+          setHasUnsavedChanges(false);
+          setLastSavedAt(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+        }
       } catch (e) {
         console.warn('Auto-sync silencioso:', e);
       }
     }, 3500);
 
     return () => clearTimeout(timer);
-  }, [cfg, ln, fluxd, canEdit, authChecked, loading, currentUser, userProfile]);
+  }, [cfg, ln, fluxd, canEdit, authChecked, loading, hasUnsavedChanges, currentUser, userProfile]);
 
   // Reset to default seed files
   const resetToDefault = useCallback(async () => {
@@ -762,6 +798,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const handleSetFluxD = useCallback((data: any) => {
+    setHasUnsavedChanges(true);
     setFluxd(data);
     try {
       if (data) {
@@ -812,6 +849,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     authChecked,
     logout,
     setUserProfile,
+    hasUnsavedChanges,
+    isSaving,
+    lastSavedAt,
+    openFrente,
   };
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

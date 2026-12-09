@@ -37,6 +37,8 @@ import {
   Download,
   Filter,
   Building2,
+  Copy,
+  Search,
 } from 'lucide-react';
 import { AvulsoItem, Config, Fechamento, FrenteLancamentos, OSE, OSERow, PrecoItem } from '../types';
 
@@ -157,6 +159,9 @@ export const TrechosTab: React.FC = () => {
   const [genAvData, setGenAvData] = useState(hoje());
   const [genAvCodeInput, setGenAvCodeInput] = useState('');
   const [genAvQtd, setGenAvQtd] = useState('');
+
+  // Quick filter for Memória de Cálculo table
+  const [memoriaFilter, setMemoriaFilter] = useState('');
 
   if (!cfg) return null;
 
@@ -293,6 +298,43 @@ export const TrechosTab: React.FC = () => {
       });
       return { ...prev, oses: updatedOses };
     });
+  };
+
+  const handleDuplicateLastTrecho = (o: OSE) => {
+    if (isClosedPeriod) {
+      toast('Esta medição está fechada. Volte para o período atual para lançar novos trechos.');
+      return;
+    }
+    const lastRow = o.rows[o.rows.length - 1];
+    if (!lastRow) {
+      handleAddTrechoRow(o);
+      return;
+    }
+    const carryKeysByType: Record<string, string[]> = {
+      ESC: ['B', 'D', 'H', 'S', 'V', 'Y'],
+      MND: ['B', 'F', 'L', 'P', 'S', 'V'],
+      REP: ['E', 'F'],
+    };
+    const keysToCarry = carryKeysByType[o.tipo] || [];
+    const carriedV: Record<string, any> = {};
+    keysToCarry.forEach((k) => {
+      if (lastRow.v && lastRow.v[k] !== undefined && lastRow.v[k] !== '') {
+        carriedV[k] = lastRow.v[k];
+      }
+    });
+    const newRow: OSERow = {
+      id: uid(),
+      d: lastRow.d,
+      v: carriedV,
+      eq: [...(lastRow.eq || [])],
+    };
+    updateFrenteLancamento(frenteId, (prev: FrenteLancamentos) => ({
+      ...prev,
+      oses: (prev.oses || []).map((x: OSE) =>
+        x.id === o.id ? { ...x, rows: [...x.rows, newRow] } : x
+      ),
+    }));
+    toast('Último trecho duplicado (especificações mantidas) ✓');
   };
 
   const handleDeleteTrechoRow = (o: OSE, rowIndex: number) => {
@@ -1098,6 +1140,38 @@ export const TrechosTab: React.FC = () => {
             </button>
           )}
         </div>
+
+        {/* Barra de Acesso Rápido às OSEs da Frente */}
+        {filteredOses.length > 0 && (
+          <div className="w-full pt-2.5 border-t border-[var(--ln)] flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-[var(--mu)] font-semibold mr-1">OSEs da frente:</span>
+            {filteredOses.map((o) => {
+              const active = currentOse?.id === o.id;
+              const rowsCount = (o.rows || []).length;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setOseId(o.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[var(--cy)] text-white border-[var(--cy)] shadow-sm'
+                      : 'bg-[rgba(var(--w),0.04)] text-[var(--tx2)] border-[var(--ln)] hover:border-[var(--cy)] hover:text-[var(--tx)]'
+                  }`}
+                >
+                  <span className="truncate max-w-[190px]">{o.nome}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-md font-bold ${
+                      active ? 'bg-white/20 text-white' : 'bg-[rgba(var(--w),0.08)] text-[var(--mu)]'
+                    }`}
+                  >
+                    {o.tipo} · {rowsCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Closed Period Lock Banner */}
@@ -1228,6 +1302,30 @@ export const TrechosTab: React.FC = () => {
                 <p className="text-xs text-[var(--mu)]">
                   Modelo: <span className="font-semibold text-[var(--cy)]">{tp.nome}</span> · Os serviços físicos da CASAN são calculados automaticamente por trecho.
                 </p>
+                {(() => {
+                  const activeRows = (currentOse.rows || []).filter((r) =>
+                    !periodBounds || !r.d || (r.d >= periodBounds.ini && r.d <= periodBounds.fim)
+                  );
+                  const extTotal = activeRows.reduce((acc, r) => {
+                    const ext = currentOse!.tipo === 'REP' ? pf(r.v?.D) : pf(r.v?.C) || pf(r.v?.D);
+                    return acc + (ext || 0);
+                  }, 0);
+                  return (
+                    <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11px] tabular-nums">
+                      <span className="text-[var(--mu)]">
+                        Trechos no período: <b className="text-[var(--tx)]">{activeRows.length}</b>
+                      </span>
+                      <span className="text-[var(--mu)]">
+                        Extensão: <b className="text-[var(--tx)]">{fmt(extTotal)} m</b>
+                      </span>
+                      {oseCalc && (
+                        <span className="text-[var(--mu)]">
+                          Valor OSE: <b className="text-[var(--cy)]">R$ {fmt(oseCalc.total)}</b>
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Toolbar Actions: Team Filter & Buttons */}
@@ -1268,8 +1366,19 @@ export const TrechosTab: React.FC = () => {
                       title="Gerenciar equipes cadastradas"
                     >
                       <Users className="w-3.5 h-3.5 text-[var(--cy)]" />
-                      Gerenciar Equipes
+                      Equipes
                     </button>
+                    {allRows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicateLastTrecho(currentOse!)}
+                        title="Adiciona novo trecho mantendo data, equipes, DN, largura e pavimento da linha anterior"
+                        className="px-3 py-1.5 rounded-xl font-semibold text-xs bg-[rgba(var(--w),0.07)] border border-[var(--ln)] text-[var(--tx)] hover:border-[var(--cy)] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-[var(--cy)]" />
+                        Duplicar último
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleAddTrechoRow(currentOse!)}
@@ -1646,11 +1755,25 @@ export const TrechosTab: React.FC = () => {
                     Total unificado apurado das fórmulas do modelo e dos serviços complementares lançados para esta OSE.
                   </p>
                 </div>
-                <div className="text-right">
-                  <span className="text-xs text-[var(--mu)] block">Subtotal desta OSE:</span>
-                  <span className="text-lg font-extrabold text-[var(--cy)]">
-                    R$ {fmt(oseCalc.total)}
-                  </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  {oseCalc.itens.length > 5 && (
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[var(--mu)] absolute left-2.5 top-2" />
+                      <input
+                        type="text"
+                        value={memoriaFilter}
+                        onChange={(e) => setMemoriaFilter(e.target.value)}
+                        placeholder="Filtrar item CASAN…"
+                        className="pl-8 pr-2.5 py-1 rounded-xl bg-[rgba(var(--w),0.06)] border border-[var(--ln)] text-[var(--tx)] text-xs w-44 focus:outline-none focus:border-[var(--cy)]"
+                      />
+                    </div>
+                  )}
+                  <div className="text-right">
+                    <span className="text-xs text-[var(--mu)] block">Subtotal desta OSE:</span>
+                    <span className="text-lg font-extrabold text-[var(--cy)]">
+                      R$ {fmt(oseCalc.total)}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1706,7 +1829,16 @@ export const TrechosTab: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {oseCalc.itens.map((it: any) => (
+                    {oseCalc.itens
+                      .filter((it: any) => {
+                        const q = memoriaFilter.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          String(it.c || '').toLowerCase().includes(q) ||
+                          String(it.d || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((it: any) => (
                       <tr key={it.c}>
                         <td className="font-bold text-xs text-[var(--cy)]">{it.c}</td>
                         <td className="text-xs max-w-md truncate">{it.d}</td>
