@@ -372,7 +372,7 @@ export function calc(
   const fc = fechCt(c, cfg, ln);
   const remSaida = remDe(c, cfg);
   const O =
-    (c.O || 0) +
+    Math.max(0, c.O || 0) +
     remO(c, cfg) +
     fc.filter((x) => x.st !== 'med').reduce((t, x) => t + fechTot(x, cfg, prm), 0);
   const P =

@@ -469,6 +469,12 @@ test('Calc: closed pending BM (fech pend) sums into r.O and matches r.S balance'
   const res = calc(cfg.contratos[0], cfg, ln, prm, {});
   assert.equal(res.O, 624552.2);
   assert.equal(res.S, -624552.2);
+
+  // Negative base c.O must never cancel out closed pending BMs
+  const negRes = calc({ ...cfg.contratos[0], O: -119216.5 }, cfg, ln, prm, {});
+  assert.equal(negRes.O, 119216.5);
+  assert.equal(negRes.S, -119216.5);
 });
+
 
 

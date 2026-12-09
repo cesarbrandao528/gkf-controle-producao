@@ -471,6 +471,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
+      // Heal any negative c.O (which could previously arise when zeroing O while closed BMs existed)
+      const hasNegativeO = (initialCfg.contratos || []).some((c: any) => (c.O || 0) < 0);
+      if (hasNegativeO) {
+        initialCfg = {
+          ...initialCfg,
+          contratos: (initialCfg.contratos || []).map((c: any) =>
+            (c.O || 0) < 0 ? { ...c, O: 0 } : c
+          ),
+        };
+        try {
+          localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(initialCfg));
+        } catch {}
+        if (centralData) {
+          saveCentralProduction(
+            { cfg: initialCfg, ln: loadedLns, fluxd: loadedFluxd },
+            'sistema@gkfengenharia.com.br'
+          ).catch((e) => console.warn('Erro ao corrigir Pendente Med. negativo:', e));
+        }
+      }
+
       setCfg(initialCfg);
       setLn(loadedLns);
 

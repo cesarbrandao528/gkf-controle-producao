@@ -100,8 +100,16 @@ export const PainelControleTab: React.FC = () => {
       .filter((x) => x.st !== 'med')
       .reduce((t, x) => t + fechTot(x, cfg, prm), 0);
     const remPendSum = remO(c, cfg);
-    const nextBaseO = Math.round((newTotalO - fechPendSum - remPendSum + Number.EPSILON) * 100) / 100;
-    handleUpdateField(c.id, 'O', nextBaseO);
+    const minClosed = Math.round((fechPendSum + remPendSum + Number.EPSILON) * 100) / 100;
+    const rawBaseO = Math.round((newTotalO - minClosed + Number.EPSILON) * 100) / 100;
+    if (rawBaseO < 0) {
+      handleUpdateField(c.id, 'O', 0);
+      toast?.(
+        `O valor mínimo de Pendente Med. é R$ ${fmt(minClosed)} (medições fechadas). Para removê-las, reabra na aba Medição.`
+      );
+      return;
+    }
+    handleUpdateField(c.id, 'O', rawBaseO);
   };
 
   const validContractIds = new Set((cfg.contratos || []).map((c: Contrato) => c.id));
@@ -362,13 +370,6 @@ export const PainelControleTab: React.FC = () => {
             <tbody className="divide-y divide-[rgba(var(--w),0.05)]">
               {calculatedRows.map(({ c, r }) => {
                 const hasRem = remTem(c, cfg);
-                const fcList = fechCt(c, cfg, ln);
-                const fechPendSum = fcList
-                  .filter((x) => x.st !== 'med')
-                  .reduce((t, x) => t + fechTot(x, cfg, prm), 0);
-                const fechMedSum = fcList
-                  .filter((x) => x.st === 'med')
-                  .reduce((t, x) => t + fechTot(x, cfg, prm), 0);
                 const linkedFrentes = (cfg.frentes || []).filter((f: Frente) => f.contrato === c.id);
                 const linkedOutVal = linkedFrentes.reduce((acc: number, f: Frente) => {
                   const fd = frentesDiag.find((x: any) => x.f.id === f.id);
@@ -452,29 +453,16 @@ export const PainelControleTab: React.FC = () => {
                     </td>
 
                     {/* Pendente de medição (O) */}
-                    <td
-                      className="text-right py-1 px-1.5"
-                      title={`Manual anterior: R$ ${fmt(c.O || 0)}${fechPendSum > 0 ? ` + Medições fechadas pendentes: R$ ${fmt(fechPendSum)}` : ''}${hasRem ? ` | Total com remanejamento: R$ ${fmt(r.O)}` : ''}`}
-                    >
+                    <td className="text-right py-1 px-1.5">
                       <NumericInput
                         value={r.O}
                         onChange={(val) => handleUpdatePendenteO(c, r.O, val)}
                         className="text-right text-xs text-amber-300 font-semibold py-0.5 px-1 rounded border border-transparent hover:border-[var(--ln)] focus:border-[var(--cy)] bg-transparent w-24"
                       />
-                      {fechPendSum > 0 && (
-                        <div className="px-1 text-[10px] text-amber-300/80 whitespace-nowrap">
-                          + {fmt(fechPendSum)} fech.
-                        </div>
-                      )}
                     </td>
 
                     {/* Acumulado medido (P) */}
-                    <td
-                      className="text-right text-xs font-medium py-1 px-1.5"
-                      title={
-                        `Base anterior: R$ ${fmt(c.P || 0)}${fechMedSum > 0 ? ` + Medições fechadas medidas: R$ ${fmt(fechMedSum)}` : ''}${hasRem ? ' (inclui remanejamentos)' : ''}`
-                      }
-                    >
+                    <td className="text-right text-xs font-medium py-1 px-1.5">
                       <div className="inline-flex items-center justify-end gap-1">
                         <NumericInput
                           value={r.P}
@@ -483,11 +471,6 @@ export const PainelControleTab: React.FC = () => {
                         />
                         {hasRem && <span>⇄</span>}
                       </div>
-                      {fechMedSum > 0 && (
-                        <div className="px-1 text-[10px] text-[var(--mu)] whitespace-nowrap">
-                          + {fmt(fechMedSum)} fech.
-                        </div>
-                      )}
                     </td>
 
                     {/* Saldo retido (Q) */}
